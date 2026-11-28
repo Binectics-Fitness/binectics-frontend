@@ -195,6 +195,9 @@ export interface AdminPlan {
   branded_email_enabled: boolean;
   exercise_library_enabled: boolean;
   program_updates_enabled: boolean;
+  meal_plan_updates_enabled: boolean;
+  paid_content_enabled: boolean;
+  health_auto_tasks_enabled: boolean;
   forms_enabled: boolean;
   classes_enabled: boolean;
   loyalty_enabled: boolean;

@@ -43,7 +43,10 @@ type FeatureKey =
   | "custom_domain_enabled"
   | "branded_email_enabled"
   | "exercise_library_enabled"
-  | "program_updates_enabled";
+  | "program_updates_enabled"
+  | "meal_plan_updates_enabled"
+  | "paid_content_enabled"
+  | "health_auto_tasks_enabled";
 
 const QUOTAS: { key: QuotaKey; label: string }[] = [
   { key: "max_active_members", label: "Active members" },
@@ -67,6 +70,9 @@ const FEATURES: { key: FeatureKey; label: string }[] = [
   { key: "branded_email_enabled", label: "Branded email" },
   { key: "exercise_library_enabled", label: "Exercise library (illustrated picker)" },
   { key: "program_updates_enabled", label: "Update clients on a program" },
+  { key: "meal_plan_updates_enabled", label: "Update clients on a meal plan" },
+  { key: "paid_content_enabled", label: "Paid content (sell plans and programs)" },
+  { key: "health_auto_tasks_enabled", label: "Health-app auto-tick tasks" },
 ];
 
 const EDITABLE_KEYS: (keyof UpdateAdminPlan)[] = [
@@ -101,6 +107,9 @@ function emptyPlan(code: string, sortOrder: number): CreateAdminPlan {
     branded_email_enabled: false,
     exercise_library_enabled: true,
     program_updates_enabled: true,
+    meal_plan_updates_enabled: true,
+    paid_content_enabled: true,
+    health_auto_tasks_enabled: true,
     forms_enabled: true,
     classes_enabled: false,
     loyalty_enabled: false,
