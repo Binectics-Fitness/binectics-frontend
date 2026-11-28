@@ -55,6 +55,11 @@
   --fast: var(--trainer);
   --fast-soft: var(--trainer-soft);
   --fast-ink: oklch(0.45 0.12 75);
+  /* Frontend-only: fasting as a CHART mark (bars, markers). --fast itself is 2.4:1 on
+     --bg, under the 3:1 graphics floor; this step is 3.9:1 on --bg. Owner asked for
+     colour in the fasting stats card (28 Nov 2026), the one place the fast accent
+     colours bars and text. */
+  --fast-bar: oklch(0.6 0.125 75);
   --water: oklch(0.74 0.11 232);
   --water-soft: oklch(0.95 0.03 232);
   --water-ink: oklch(0.45 0.10 235);

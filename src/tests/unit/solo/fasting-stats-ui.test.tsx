@@ -101,6 +101,34 @@ describe("fasting stats card", () => {
   });
 });
 
+describe("fasting stats colour", () => {
+  it("uses the fast tokens: ink-on-soft text, no hard-coded colours, never red or green", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    const { container } = renderCard();
+    await screen.findByTestId("fast-stats-figures");
+    expect(container.querySelector("h2")).toHaveStyle({ color: "var(--fast-ink)" });
+    for (const k of ["completed", "total", "average", "longest"]) {
+      expect(within(screen.getByTestId(`fast-stat-${k}`)).getAllByRole("definition")[0]).toHaveStyle({ color: "var(--fast-ink)" });
+    }
+    expect(screen.getByTestId("fast-stats-week")).toHaveStyle({ background: "var(--fast-soft)" });
+    const styled = Array.from(container.querySelectorAll<HTMLElement>("[style]")).map((el) => el.getAttribute("style")).join(";");
+    expect(styled).not.toMatch(/#[0-9a-f]{3,8}|oklch|rgb|--danger|--signal/i);
+  });
+
+  it("the selected week keeps a non-colour cue (aria-pressed plus the outline class) and moves on click", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    renderCard();
+    const cols = within(await screen.findByTestId("fast-stats-weeks")).getAllByRole("button");
+    expect(cols[11]).toHaveAttribute("aria-pressed", "true");
+    expect(cols[11].firstElementChild?.className).toMatch(/stripBarSel/);
+    expect(cols[5].firstElementChild?.className).not.toMatch(/stripBarSel/);
+    fireEvent.click(cols[5]);
+    expect(cols[5]).toHaveAttribute("aria-pressed", "true");
+    expect(cols[5].firstElementChild?.className).toMatch(/stripBarSel/);
+    expect(cols[11].firstElementChild?.className).not.toMatch(/stripBarSel/);
+  });
+});
+
 describe("fasting stats copy", () => {
   it("week labels use a fixed short month (Sep, never Sept)", () => {
     expect(weekOfLabel("2026-09-07")).toBe("Week of Mon 7 Sep");

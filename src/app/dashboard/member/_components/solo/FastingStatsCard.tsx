@@ -42,7 +42,8 @@ export function FastingStatsCard() {
 
   return (
     <DSCard className="p-5.5">
-      <h2 className="font-mono text-[11px] uppercase tracking-[0.06em]" style={{ color: "var(--fg-3)" }}>
+      <h2 className="font-mono text-[11px] uppercase tracking-[0.06em]" style={{ color: "var(--fast-ink)" }}>
+        <span className={styles.eyebrowDot} aria-hidden="true" />
         {FAST_STATS_COPY.eyebrow}
       </h2>
 
@@ -94,14 +95,14 @@ export function FastingStatsCard() {
               { k: "longest", label: FAST_STATS_COPY.longest, value: hoursMinutes(all.longest_hours), note: null },
             ].map((f) => (
               <div key={f.k} className={styles.statCell} data-testid={`fast-stat-${f.k}`}>
-                <dt className="text-[13px]" style={{ color: "var(--fg-3)" }}>
+                <dt className="text-[13px]" style={{ color: "var(--fg-2)" }}>
                   {f.label}
                 </dt>
-                <dd className="mt-1 font-mono text-[14px] font-medium whitespace-nowrap min-[380px]:text-[16px] sm:text-[22px]" style={{ color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>
+                <dd className="mt-1 font-mono text-[14px] font-medium whitespace-nowrap min-[380px]:text-[16px] sm:text-[22px]" style={{ color: "var(--fast-ink)", fontVariantNumeric: "tabular-nums" }}>
                   {f.value}
                 </dd>
                 {f.note && (
-                  <dd className="text-[12.5px]" style={{ color: "var(--fg-3)" }}>
+                  <dd className="text-[12.5px]" style={{ color: "var(--fg-2)" }}>
                     {f.note}
                   </dd>
                 )}
@@ -139,7 +140,7 @@ export function FastingStatsCard() {
             ))}
           </div>
           {selected && (
-            <div className="mt-3 rounded-(--r-2) p-3" style={{ background: "var(--bg-2)" }} role="status" data-testid="fast-stats-week">
+            <div className="mt-3 rounded-(--r-2) p-3" style={{ background: "var(--fast-soft)" }} role="status" data-testid="fast-stats-week">
               <p className="text-[14.5px] font-medium" style={{ color: "var(--ink)" }}>
                 {weekOfLabel(selected.week_start)}
               </p>
