@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { DSCard } from "@/components/ds";
+import { DSCard, IconTile } from "@/components/ds";
 import { useOnline } from "@/hooks/useOnline";
 import { useFastStats } from "@/lib/queries/fasting";
 import {
@@ -17,6 +17,8 @@ import {
 } from "@/lib/solo/glanceCopy";
 import { barPercent } from "@/lib/solo/glance";
 import { SOLO_HREFS } from "@/lib/solo/nav";
+import { LOG_CATEGORY, LOG_ICON } from "@/lib/ui/categories";
+import { categoryTone } from "@/lib/ui/tones";
 import { deviceTimeZone } from "@/lib/solo/time";
 import { CardSkeleton } from "./parts";
 import styles from "./fasting.module.css";
@@ -42,10 +44,12 @@ export function FastingStatsCard() {
 
   return (
     <DSCard className="p-5.5">
-      <h2 className="font-mono text-[11px] uppercase tracking-[0.06em]" style={{ color: "var(--fast-ink)" }}>
-        <span className={styles.eyebrowDot} aria-hidden="true" />
-        {FAST_STATS_COPY.eyebrow}
-      </h2>
+      <div className="flex items-center gap-2.5">
+        <IconTile icon={LOG_ICON.fast} tone={categoryTone(LOG_CATEGORY.fast)} size="sm" />
+        <h2 className="font-mono text-[11px] uppercase tracking-[0.06em]" style={{ color: "var(--fg-3)" }}>
+          {FAST_STATS_COPY.eyebrow}
+        </h2>
+      </div>
 
       {stats.isLoading ? (
         <div className="mt-4" role="status" aria-label="Loading your fasting numbers">
@@ -70,7 +74,7 @@ export function FastingStatsCard() {
           <p className="text-[17px] font-medium" style={{ color: "var(--ink)" }}>
             {FAST_STATS_COPY.emptyTitle}
           </p>
-          <p className="mt-1 text-[14px]" style={{ color: "var(--fg-3)" }}>
+          <p className="mt-1 text-[14px]" style={{ color: "var(--fg-2)" }}>
             {FAST_STATS_COPY.emptyBody}
           </p>
           <Link href={SOLO_HREFS.fasting} className="btn-ghost-v2 mt-3 inline-flex items-center" style={{ height: 44 }}>
@@ -98,7 +102,7 @@ export function FastingStatsCard() {
                 <dt className="text-[13px]" style={{ color: "var(--fg-2)" }}>
                   {f.label}
                 </dt>
-                <dd className="mt-1 font-mono text-[14px] font-medium whitespace-nowrap min-[380px]:text-[16px] sm:text-[22px]" style={{ color: "var(--fast-ink)", fontVariantNumeric: "tabular-nums" }}>
+                <dd className="mt-1 font-mono text-[14px] font-medium whitespace-nowrap min-[380px]:text-[16px] sm:text-[22px]" style={{ color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>
                   {f.value}
                 </dd>
                 {f.note && (
@@ -109,7 +113,7 @@ export function FastingStatsCard() {
               </div>
             ))}
           </dl>
-          <p className="mt-2 text-[13px]" style={{ color: "var(--fg-3)" }}>
+          <p className="mt-2 text-[13px]" style={{ color: "var(--fg-2)" }}>
             {FAST_STATS_COPY.completedNote}
           </p>
 
@@ -140,7 +144,7 @@ export function FastingStatsCard() {
             ))}
           </div>
           {selected && (
-            <div className="mt-3 rounded-(--r-2) p-3" style={{ background: "var(--fast-soft)" }} role="status" data-testid="fast-stats-week">
+            <div className="mt-3 rounded-(--r-2) p-3" style={{ background: "var(--bg-2)" }} role="status" data-testid="fast-stats-week">
               <p className="text-[14.5px] font-medium" style={{ color: "var(--ink)" }}>
                 {weekOfLabel(selected.week_start)}
               </p>
@@ -149,7 +153,7 @@ export function FastingStatsCard() {
               </p>
             </div>
           )}
-          <p className="mt-2 text-[13px]" style={{ color: "var(--fg-3)" }}>
+          <p className="mt-2 text-[13px]" style={{ color: "var(--fg-2)" }}>
             {FAST_STATS_COPY.trendNote}
           </p>
           <p className="mt-1">
