@@ -79,6 +79,12 @@ describe("billingResourceLabel", () => {
   it("maps known quota and feature keys to friendly labels", () => {
     expect(billingResourceLabel("max_active_members")).toBe("active members");
     expect(billingResourceLabel("analytics_enabled")).toBe("analytics");
+    expect(billingResourceLabel("meal_plan_updates_enabled")).toBe(
+      "updating clients on a meal plan",
+    );
+    expect(billingResourceLabel("paid_content_enabled")).toBe(
+      "selling paid content",
+    );
   });
 
   it("falls back to a humanised key when unknown", () => {
