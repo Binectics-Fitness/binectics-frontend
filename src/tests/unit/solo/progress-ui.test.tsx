@@ -24,6 +24,8 @@ const targetsApi = vi.hoisted(() => ({ get: vi.fn(), update: vi.fn() }));
 const goals = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
 const water = vi.hoisted(() => ({ today: vi.fn(), adjust: vi.fn(), getSettings: vi.fn(), updateSettings: vi.fn() }));
 const list = vi.hoisted(() => ({ today: vi.fn() }));
+const fastingApi = vi.hoisted(() => ({ stats: vi.fn() }));
+vi.mock("@/lib/api/fasting", async (o) => ({ ...(await o<typeof import("@/lib/api/fasting")>()), fastingService: fastingApi }));
 vi.mock("@/lib/api/memberSeries", async (o) => ({ ...(await o<typeof import("@/lib/api/memberSeries")>()), memberSeriesService: series }));
 vi.mock("@/lib/api/memberTargets", async (o) => ({ ...(await o<typeof import("@/lib/api/memberTargets")>()), memberTargetsService: targetsApi }));
 vi.mock("@/lib/api/memberGoals", async (o) => ({ ...(await o<typeof import("@/lib/api/memberGoals")>()), memberGoalsService: goals }));
@@ -56,6 +58,8 @@ beforeEach(() => {
   qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   [...Object.values(series), ...Object.values(targetsApi), ...Object.values(water), ...Object.values(list), ...Object.values(goals)].forEach((f) => f.mockReset());
   series.compareWeight.mockResolvedValue(ok(COMPARE_LOWER));
+  fastingApi.stats.mockReset();
+  fastingApi.stats.mockResolvedValue(ok({ tz: "UTC", all_time: { sessions: 0, completed: 0, hours: 0, longest_hours: 0, average_hours: 0 }, weeks: [] }));
   series.read.mockImplementation(async (q: { metric: string }) => ok({ metric: q.metric, bucket: "day", tz: "UTC", from: "", to: "", points: [] }));
   targetsApi.get.mockResolvedValue(ok(NO_TARGETS));
   water.today.mockResolvedValue(ok({ local_day: TODAY, glasses: 3, glass_ml: 250, target_glasses: 8 }));

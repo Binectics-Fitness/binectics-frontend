@@ -284,3 +284,12 @@
 @media (prefers-reduced-motion: reduce) {
   .hero, .hero *, .stripBar, .pill, .card, .endAction { transition: none !important; animation: none !important; }
 }
+
+/* Overall fasting numbers: four figures and a 12 week strip (reuses .strip). */
+.statGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.statCell { background: var(--bg-2); border-radius: var(--r-2); padding: 12px 10px; min-width: 0; overflow: hidden; }
+@media (min-width: 640px) { .statCell { padding: 12px 14px; } }
+.weekStrip { gap: 2px; }
+.weekStrip .stripCol { background: none; border: 0; padding: 0; cursor: pointer; min-height: 44px; }
+.weekStrip .stripBar { width: calc(100% - 4px); margin: 0 2px; }
+.weekStrip .stripCol:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

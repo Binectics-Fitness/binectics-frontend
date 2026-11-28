@@ -12,6 +12,7 @@ export const queryKeys = {
     fastingHistory: () => [...queryKeys.solo.all, "fasting", "history"] as const,
     fastingSummary: (from: string, to: string, tz: string) =>
       [...queryKeys.solo.all, "fasting", "summary", from, to, tz] as const,
+    fastingStats: (tz: string, weeks: number) => [...queryKeys.solo.all, "fasting", "stats", tz, weeks] as const,
     series: (metric: string, from: string, to: string, tz: string, bucket: string) =>
       [...queryKeys.solo.all, "series", metric, from, to, tz, bucket] as const,
     weightCompare: (period: string, tz: string) => [...queryKeys.solo.all, "weight", "compare", period, tz] as const,

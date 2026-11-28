@@ -6,11 +6,12 @@ import { useTargets } from "@/lib/queries/glance";
 import { PROGRESS_PAGE_COPY } from "@/lib/solo/glanceCopy";
 import { SOLO_HREFS } from "@/lib/solo/nav";
 import { FastingGlance } from "./FastingGlance";
+import { FastingStatsCard } from "./FastingStatsCard";
 import { WaterGlance } from "./WaterGlance";
 import { WeightGlance } from "./WeightGlance";
 
 /**
- * Progress: three glances (weight then and now, fasting strip on a band, water
+ * Progress: glances (weight then and now, fasting strip on a band, overall fasting numbers, water
  * sentence and rail), each with its own states. Targets are optional and
  * still work when they cannot be read: every card shows without them.
  */
@@ -35,6 +36,7 @@ export function ProgressContent() {
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           <FastingGlance window={t?.fasting_window ?? null} />
+          <FastingStatsCard />
           <WaterGlance />
         </div>
       </div>

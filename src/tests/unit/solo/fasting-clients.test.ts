@@ -116,3 +116,10 @@ describe("series and targets clients (api #343)", () => {
     expect(api.delete).not.toHaveBeenCalled();
   });
 });
+
+describe("fasting stats client (api #405)", () => {
+  it("reads all-time totals and weekly hours for a zone", async () => {
+    await fastingService.stats("Africa/Lagos", 12);
+    expect(api.get).toHaveBeenCalledWith("/fasting/sessions/stats?tz=Africa%2FLagos&weeks=12");
+  });
+});

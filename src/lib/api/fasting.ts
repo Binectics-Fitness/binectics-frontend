@@ -10,6 +10,7 @@ import { FASTING_ERROR_MESSAGES } from "@/lib/solo/fastingCopy";
  *   GET    /fasting/sessions/current     the running fast, or null
  *   GET    /fasting/sessions?limit&cursor   finished fasts, newest first
  *   GET    /fasting/sessions/summary?from&to&tz
+ *   GET    /fasting/sessions/stats?tz&weeks   all-time totals + weekly hours (api #405)
  *   PATCH  /fasting/sessions/:id         { started_at?, ended_at?, target_hours?, preset?, note? }
  *   POST   /fasting/sessions/:id/end     { ended_at? }
  *   POST   /fasting/sessions/:id/undo-end
@@ -97,6 +98,23 @@ export interface FastSummary {
   totals: { sessions: number; completed: number; hours: number };
 }
 
+export interface FastStatsWeek {
+  /** Monday of the week, in the member's zone. */
+  week_start: string;
+  sessions: number;
+  completed: number;
+  /** Rounded per week: weekly figures do not add up to the all-time total. */
+  hours: number;
+}
+
+export interface FastStats {
+  tz: string;
+  /** `completed` counts only fasts that ended as completed; edited and early fasts count in sessions and hours. */
+  all_time: { sessions: number; completed: number; hours: number; longest_hours: number; average_hours: number };
+  /** Oldest first, one entry per week (a quiet week has sessions 0). */
+  weeks: FastStatsWeek[];
+}
+
 export const fastingService = {
   /** Sends the answers once. The caller must not keep them. */
   screen: (answers: ScreeningAnswers): Promise<ApiResponse<ScreeningOutcome>> =>
@@ -119,6 +137,11 @@ export const fastingService = {
   summary: (from: string, to: string, tz: string): Promise<ApiResponse<FastSummary>> => {
     const qs = new URLSearchParams({ from, to, tz });
     return apiClient.get<FastSummary>(`/fasting/sessions/summary?${qs.toString()}`);
+  },
+
+  stats: (tz: string, weeks: number): Promise<ApiResponse<FastStats>> => {
+    const qs = new URLSearchParams({ tz, weeks: String(weeks) });
+    return apiClient.get<FastStats>(`/fasting/sessions/stats?${qs.toString()}`);
   },
 
   edit: (id: string, input: EditFastInput): Promise<ApiResponse<FastSession>> =>
