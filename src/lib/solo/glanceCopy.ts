@@ -176,11 +176,14 @@ export const FAST_STATS_COPY = {
 /** "142.5 h", "18 h": one decimal at most, no trailing ".0". */
 export const statHours = (h: number): string => `${Number(h.toFixed(1))} h`;
 
-/** "Week of Mon 17 Nov". `weekStart` is a YYYY-MM-DD day key. */
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
+/** "Week of Mon 17 Nov". `weekStart` is a YYYY-MM-DD day key. Fixed month names (no locale "Sept"). */
 export function weekOfLabel(weekStart: string): string {
   const d = new Date(`${weekStart}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return weekStart;
-  return `Week of ${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}`;
+  return `Week of ${SHORT_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`;
 }
 
 /** The readout for one week: no sums, just that week's own figures. */

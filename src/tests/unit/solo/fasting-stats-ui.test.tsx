@@ -10,6 +10,7 @@ const fasting = vi.hoisted(() => ({ stats: vi.fn() }));
 vi.mock("@/lib/api/fasting", async (o) => ({ ...(await o<typeof import("@/lib/api/fasting")>()), fastingService: fasting }));
 
 import { FastingStatsCard } from "@/app/dashboard/member/_components/solo/FastingStatsCard";
+import { weekOfLabel } from "@/lib/solo/glanceCopy";
 import { fastingService as realService } from "@/lib/api/fasting";
 
 const ok = <T,>(data: T) => ({ success: true as const, data });
@@ -97,6 +98,22 @@ describe("fasting stats card", () => {
     fasting.stats.mockResolvedValue(ok(POPULATED));
     fireEvent.click(within(box).getByRole("button", { name: "Try again" }));
     expect(await screen.findByTestId("fast-stat-total")).toBeInTheDocument();
+  });
+});
+
+describe("fasting stats copy", () => {
+  it("week labels use a fixed short month (Sep, never Sept)", () => {
+    expect(weekOfLabel("2026-09-07")).toBe("Week of Mon 7 Sep");
+    expect(weekOfLabel("2026-11-23")).toBe("Week of Mon 23 Nov");
+  });
+
+  it("figure values never wrap", async () => {
+    fasting.stats.mockResolvedValue(ok({ ...POPULATED, all_time: { ...POPULATED.all_time, longest_hours: 100, average_hours: 19.29 } }));
+    renderCard();
+    const longest = await screen.findByTestId("fast-stat-longest");
+    expect(longest).toHaveTextContent("100 h 00 min");
+    expect(longest.querySelector("dd")?.className).toMatch(/whitespace-nowrap/);
+    expect(screen.getByTestId("fast-stat-average")).toHaveTextContent("19 h 17 min");
   });
 });
 
