@@ -7,6 +7,7 @@ import {
   type EditFastInput,
   type FastHistoryPage,
   type FastSession,
+  type FastStats,
   type FastSummary,
   type FastingFeelingValue,
   type FastingSettings,
@@ -77,6 +78,7 @@ export function useScreening() {
 function afterFastChange(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: queryKeys.solo.fastingHistory() });
   void qc.invalidateQueries({ queryKey: [...queryKeys.solo.all, "fasting", "summary"] });
+  void qc.invalidateQueries({ queryKey: [...queryKeys.solo.all, "fasting", "stats"] });
   void qc.invalidateQueries({ queryKey: [...queryKeys.solo.all, "series"] });
   // Finishing a fast ticks the daily list's fasting line.
   void qc.invalidateQueries({ queryKey: queryKeys.solo.checklistToday() });
@@ -191,6 +193,17 @@ export function useFastSummary(from: string, to: string, tz: string, enabled: bo
     enabled,
     networkMode: "always",
     queryFn: async () => unwrap(await fastingService.summary(from, to, tz), "We could not load your week."),
+    staleTime: 30_000,
+  });
+}
+
+/** All-time totals and weekly hours for the overall Progress card. */
+export function useFastStats(tz: string, weeks: number, enabled = true) {
+  return useQuery<FastStats>({
+    queryKey: queryKeys.solo.fastingStats(tz, weeks),
+    enabled,
+    networkMode: "always",
+    queryFn: async () => unwrap(await fastingService.stats(tz, weeks), "We could not load your fasting numbers."),
     staleTime: 30_000,
   });
 }

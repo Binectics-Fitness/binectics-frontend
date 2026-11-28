@@ -1,0 +1,107 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+vi.mock("next/link", () => ({
+  default: ({ children, href, ...rest }: { children: ReactNode; href: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a>,
+}));
+const fasting = vi.hoisted(() => ({ stats: vi.fn() }));
+vi.mock("@/lib/api/fasting", async (o) => ({ ...(await o<typeof import("@/lib/api/fasting")>()), fastingService: fasting }));
+
+import { FastingStatsCard } from "@/app/dashboard/member/_components/solo/FastingStatsCard";
+import { fastingService as realService } from "@/lib/api/fasting";
+
+const ok = <T,>(data: T) => ({ success: true as const, data });
+const week = (week_start: string, sessions: number, hours: number) => ({ week_start, sessions, completed: sessions, hours });
+const WEEKS = Array.from({ length: 12 }, (_, i) => {
+  const d = new Date(Date.UTC(2026, 8, 7 + 7 * i)).toISOString().slice(0, 10);
+  return i === 11 ? week(d, 2, 33.5) : i === 5 ? week(d, 1, 16) : week(d, 0, 0);
+});
+const POPULATED = {
+  tz: "UTC",
+  all_time: { sessions: 6, completed: 4, hours: 98.25, longest_hours: 20.5, average_hours: 16.38 },
+  weeks: WEEKS,
+};
+const EMPTY = {
+  tz: "UTC",
+  all_time: { sessions: 0, completed: 0, hours: 0, longest_hours: 0, average_hours: 0 },
+  weeks: WEEKS.map((w) => week(w.week_start, 0, 0)),
+};
+
+let qc: QueryClient;
+const renderCard = () => render(<QueryClientProvider client={qc}><FastingStatsCard /></QueryClientProvider>);
+
+beforeEach(() => {
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  fasting.stats.mockReset();
+});
+
+describe("fasting stats card", () => {
+  it("shows the four all-time figures from the API and nothing invented", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    renderCard();
+    expect(await screen.findByTestId("fast-stat-completed")).toHaveTextContent("4of 6 fasts");
+    expect(screen.getByTestId("fast-stat-total")).toHaveTextContent("98.3 h");
+    expect(screen.getByTestId("fast-stat-average")).toHaveTextContent("16 h 23 min");
+    expect(screen.getByTestId("fast-stat-longest")).toHaveTextContent("20 h 30 min");
+    expect(document.body.textContent).not.toMatch(/streak|badge|milestone|goal/i);
+    expect(screen.getByRole("link", { name: "See every fast as a list" })).toHaveAttribute("href", "/dashboard/member/fasting/history");
+  });
+
+  it("sends the browser time zone and 12 weeks", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    renderCard();
+    await screen.findByTestId("fast-stats-figures");
+    expect(fasting.stats).toHaveBeenCalledWith(Intl.DateTimeFormat().resolvedOptions().timeZone, 12);
+  });
+
+  it("draws 12 week columns, empty weeks have no bar, and the readout is one week's own figures", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    renderCard();
+    const strip = await screen.findByTestId("fast-stats-weeks");
+    const cols = within(strip).getAllByRole("button");
+    expect(cols).toHaveLength(12);
+    expect((cols[0].firstElementChild as HTMLElement).style.height).toBe("0px");
+    expect((cols[11].firstElementChild as HTMLElement).style.height).toBe("100%");
+    expect(screen.getByTestId("fast-stats-week")).toHaveTextContent("2 fasts ended, 33.5 h");
+    fireEvent.click(cols[5]);
+    expect(screen.getByTestId("fast-stats-week")).toHaveTextContent("1 fast ended, 16 h");
+    fireEvent.click(cols[0]);
+    expect(screen.getByTestId("fast-stats-week")).toHaveTextContent("No fast");
+  });
+
+  it("explains that completed counts only completed fasts", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    renderCard();
+    await screen.findByTestId("fast-stats-figures");
+    expect(screen.getByText(/ended as completed/)).toBeInTheDocument();
+  });
+
+  it("no fasts: an empty state with a Start a fast link, no zeros", async () => {
+    fasting.stats.mockResolvedValue(ok(EMPTY));
+    renderCard();
+    const box = await screen.findByTestId("fast-stats-empty");
+    expect(box).toHaveTextContent("No fasts yet");
+    expect(within(box).getByRole("link", { name: "Start a fast" })).toHaveAttribute("href", "/dashboard/member/fasting");
+    expect(screen.queryByTestId("fast-stats-figures")).toBeNull();
+    expect(screen.queryByTestId("fast-stats-weeks")).toBeNull();
+  });
+
+  it("error: says so plainly and retries", async () => {
+    fasting.stats.mockResolvedValueOnce({ success: false, status: 500, message: "boom" });
+    renderCard();
+    const box = await screen.findByTestId("fast-stats-error");
+    expect(box).toHaveTextContent("We could not load this");
+    expect(box.textContent).not.toMatch(/boom/);
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    fireEvent.click(within(box).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByTestId("fast-stat-total")).toBeInTheDocument();
+  });
+});
+
+describe("fasting stats client", () => {
+  it("is on the service", () => {
+    expect(typeof realService.stats).toBe("function");
+  });
+});

@@ -152,6 +152,43 @@ export function fastingDayNote(opts: { hours: number | null; count: number; band
 export const fastingDayLabel = (date: string, hours: number | null): string =>
   `${date}, ${hours === null ? 'no fast' : hoursMinutes(hours)}`;
 
+// ─── Fasting: overall numbers (api #405) ────────────────────────────────────
+
+export const FAST_STATS_WEEKS = 12;
+
+export const FAST_STATS_COPY = {
+  eyebrow: "Fasting · all time",
+  completed: "Fasts completed",
+  total: "Total hours fasted",
+  average: "Average fast",
+  longest: "Longest fast",
+  trendLabel: "Hours fasted each week, last 12 weeks",
+  trendTitle: "Last 12 weeks",
+  trendNote: "Fasts are counted in the week they ended. A week with no fast is just empty.",
+  completedNote: "Completed counts fasts that ended as completed. Fasts you ended early or edited still count in the hours and the average.",
+  emptyTitle: "No fasts yet",
+  emptyBody: "Once you finish a fast, your totals show here.",
+  startLink: "Start a fast",
+  historyLink: "See every fast as a list",
+  noFastWeek: "No fast",
+} as const;
+
+/** "142.5 h", "18 h": one decimal at most, no trailing ".0". */
+export const statHours = (h: number): string => `${Number(h.toFixed(1))} h`;
+
+/** "Week of Mon 17 Nov". `weekStart` is a YYYY-MM-DD day key. */
+export function weekOfLabel(weekStart: string): string {
+  const d = new Date(`${weekStart}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return weekStart;
+  return `Week of ${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })}`;
+}
+
+/** The readout for one week: no sums, just that week's own figures. */
+export function fastWeekNote(sessions: number, hours: number): string {
+  if (sessions === 0) return FAST_STATS_COPY.noFastWeek;
+  return `${sessions} ${plural(sessions, "fast", "fasts")} ended, ${statHours(hours)}`;
+}
+
 // ─── Water: sentence and rail (design 50) ───────────────────────────────────
 
 export type WaterSpan = "week" | "weeks4";
