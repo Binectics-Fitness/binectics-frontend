@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...rest }: { children: ReactNode; href: string } & Record<string, unknown>) => <a href={href} {...rest}>{children}</a>,
@@ -101,18 +103,38 @@ describe("fasting stats card", () => {
   });
 });
 
-describe("fasting stats colour", () => {
-  it("uses the fast tokens: ink-on-soft text, no hard-coded colours, never red or green", async () => {
+describe("fasting stats colour (option A: paper card, colour only on the tile and the selected week)", () => {
+  it("eyebrow is fg-3 beside a fast IconTile, tiles and values are neutral, readout is bg-2", async () => {
     fasting.stats.mockResolvedValue(ok(POPULATED));
     const { container } = renderCard();
     await screen.findByTestId("fast-stats-figures");
-    expect(container.querySelector("h2")).toHaveStyle({ color: "var(--fast-ink)" });
+    expect(container.querySelector("h2")).toHaveStyle({ color: "var(--fg-3)" });
+    expect(container.querySelector('[data-tone="fast"]')).not.toBeNull();
     for (const k of ["completed", "total", "average", "longest"]) {
-      expect(within(screen.getByTestId(`fast-stat-${k}`)).getAllByRole("definition")[0]).toHaveStyle({ color: "var(--fast-ink)" });
+      expect(within(screen.getByTestId(`fast-stat-${k}`)).getAllByRole("definition")[0]).toHaveStyle({ color: "var(--ink)" });
     }
-    expect(screen.getByTestId("fast-stats-week")).toHaveStyle({ background: "var(--fast-soft)" });
+    expect(screen.getByTestId("fast-stats-week")).toHaveStyle({ background: "var(--bg-2)" });
     const styled = Array.from(container.querySelectorAll<HTMLElement>("[style]")).map((el) => el.getAttribute("style")).join(";");
     expect(styled).not.toMatch(/#[0-9a-f]{3,8}|oklch|rgb|--danger|--signal/i);
+  });
+
+  it("no fast colour anywhere in the card except the tile; the CSS gives only the selected bar --fast-bar", () => {
+    const css = readFileSync(resolve(__dirname, "../../../app/dashboard/member/_components/solo/fasting.module.css"), "utf8");
+    const own = css.slice(css.indexOf("/* Overall fasting numbers")).replace(/\/\*[\s\S]*?\*\//g, "");
+    const uses = own.split("\n").filter((l) => /--fast|--trainer/.test(l));
+    expect(uses).toHaveLength(1);
+    expect(uses[0]).toMatch(/stripBarSel[^}]*--fast-bar/);
+  });
+
+  it("the card markup has no fast token outside the IconTile", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    const { container } = renderCard();
+    await screen.findByTestId("fast-stats-figures");
+    const tile = container.querySelector('[data-tone="fast"]') as HTMLElement;
+    const clone = container.cloneNode(true) as HTMLElement;
+    clone.querySelector('[data-tone="fast"]')?.remove();
+    expect(clone.innerHTML).not.toMatch(/--fast/);
+    expect(tile.getAttribute("style")).toMatch(/fast/);
   });
 
   it("the selected week keeps a non-colour cue (aria-pressed plus the outline class) and moves on click", async () => {
