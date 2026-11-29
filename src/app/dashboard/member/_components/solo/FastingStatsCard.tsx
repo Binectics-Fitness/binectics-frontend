@@ -102,7 +102,7 @@ export function FastingStatsCard() {
                 <dt className="text-[13px]" style={{ color: "var(--fg-2)" }}>
                   {f.label}
                 </dt>
-                <dd className="mt-1 font-mono text-[14px] font-medium whitespace-nowrap min-[380px]:text-[16px] sm:text-[22px]" style={{ color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>
+                <dd className="mt-1 text-[14px] font-medium whitespace-nowrap min-[380px]:text-[16px] sm:text-[22px]" style={{ color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>
                   {f.value}
                 </dd>
                 {f.note && (
