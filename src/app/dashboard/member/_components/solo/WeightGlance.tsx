@@ -211,7 +211,7 @@ export function WeightGlance({ targets }: { targets: MemberTargets | null }) {
                 {dailyRows.map((r) => (
                   <li key={r.day} className={styles.dayRow} style={{ listStyle: "none" }}>
                     <span>{r.label}</span>
-                    <span className="font-mono">{weightValue(r.kg)} kg</span>
+                    <span className="font-medium tabular-nums">{weightValue(r.kg)} kg</span>
                   </li>
                 ))}
               </ul>
