@@ -3,9 +3,7 @@
 import { Bookmark, CreditCard, FileText, HelpCircle, Inbox, Receipt, Search, Settings, ShoppingBag } from "lucide-react";
 import { Eyebrow, IconTile, PageHeader, ListRow } from "@/components/ds";
 import { useAuth } from "@/contexts/AuthContext";
-import { useOptionalOrganization } from "@/contexts/OrganizationContext";
-import { useFeatureFlags } from "@/hooks/useFeatureFlags";
-import { paidContentOn } from "@/lib/paidContent/helpers";
+import { usePurchasesVisible } from "@/hooks/usePurchasesVisible";
 import { SoloPage } from "../_components/solo/SoloPage";
 
 interface MeRow {
@@ -53,14 +51,12 @@ function Group({ id, title, rows }: { id: string; title: string; rows: MeRow[] }
 }
 
 /**
- * Me (flag `member_shell_v2`): one list of the pages that used to be separate
+ * Me: one list of the pages that used to be separate
  * bar links, grouped as the mobile Me tab groups them. Nothing is stored here.
  */
 export default function MemberMePage() {
   const { user } = useAuth();
-  const { isEnabled } = useFeatureFlags();
-  const currentOrgId = useOptionalOrganization()?.currentOrg?._id ?? null;
-  const purchases = paidContentOn(isEnabled, currentOrgId);
+  const purchases = usePurchasesVisible();
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(" ");
   return (
     <SoloPage activeLabel="">
