@@ -236,7 +236,7 @@ button.col:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; 
 .labs { display: flex; margin-top: 6px; }
 .labs > span { flex: 1; min-width: 0; text-align: center; line-height: 1.25; }
 .labs b { display: block; font-size: 0.75rem; font-weight: 500; color: var(--ink); }
-.labs em { display: block; font-style: normal; font-size: 0.71875rem; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.labs .dayDate { display: block; font-size: 0.71875rem; color: var(--fg-2); font-variant-numeric: tabular-nums; }
 .labToday b { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
 .dayInit { display: none; }
 .ticks { position: relative; height: 1.5rem; margin-top: 6px; }

@@ -183,7 +183,7 @@ export function FastingGlance({ window: ownWindow }: { window: FastingWindow | n
                       <span className={styles.dayFull}>{c.name}</span>
                       <span className={styles.dayInit}>{c.initial}</span>
                     </b>
-                    <em className={styles.dayDate}>{c.dateNum}</em>
+                    <span className={styles.dayDate}>{c.dateNum}</span>
                   </span>
                 ))}
               </div>
