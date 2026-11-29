@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import ExerciseIllustration from "@/components/ExerciseIllustration";
+import { useExerciseArt } from "@/hooks/useExerciseArt";
 import { ExerciseGuide } from "@/components/exercises/ExerciseGuide";
 import { DEMO_ART_NOTE, resolveClientArt, type LibraryRef } from "@/lib/exercises/clientArt";
 import { libraryIdOf, useClientExerciseGuides } from "@/lib/exercises/clientGuides";
@@ -25,14 +26,15 @@ export interface ClientExercise extends LibraryRef {
  * and cues under the provider's own notes, art or no art.
  */
 export function ClientExerciseList({ exercises }: { exercises: ClientExercise[] }) {
-  const anyArt = exercises.some((e) => resolveClientArt(e));
+  const { has } = useExerciseArt();
+  const anyArt = exercises.some((e) => resolveClientArt(e, has));
   const guideFor = useClientExerciseGuides(exercises.some((e) => libraryIdOf(e)));
   const [openRow, setOpenRow] = useState<number | null>(null);
   return (
     <div>
       <ol className="flex flex-col gap-3" data-testid="client-exercise-list">
         {exercises.map((e, i) => {
-          const art = resolveClientArt(e);
+          const art = resolveClientArt(e, has);
           const notes = (e.notes ?? []).filter(Boolean);
           const guide = guideFor(e);
           const open = openRow === i;
@@ -85,7 +87,7 @@ export function ClientExerciseList({ exercises }: { exercises: ClientExercise[] 
                     className="overflow-hidden rounded-(--r-2)"
                     style={{ width: 96, height: 96, background: "var(--bg-2)", border: "1px solid var(--border)" }}
                   >
-                    <ExerciseIllustration mediaId={art} className="block h-full w-full object-contain" />
+                    <ExerciseIllustration mediaId={art} name={e.name} size="card" fitParent />
                   </div>
                   <span className="text-[11px]" style={{ color: "var(--fg-3)" }} title="Illustrated demo">
                     <span aria-hidden="true">Demo</span>

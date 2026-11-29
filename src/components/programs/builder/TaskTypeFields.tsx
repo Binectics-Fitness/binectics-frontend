@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import ExercisePicker from "../ExercisePicker";
-import { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import { useExerciseArt } from "@/hooks/useExerciseArt";
 import { loadLibrary, type LibraryState } from "../exerciseLibraryCache";
 import {
   DEMO_ART_NOTE,
@@ -115,6 +115,7 @@ export function TaskTypeFields({
 function WorkoutFields({ task, error, onChange }: { task: BuilderTask; error: boolean; onChange: (p: Partial<BuilderTask>) => void }) {
   const [lib, setLib] = useState<LibraryState>({ status: "loading" });
   const [open, setOpen] = useState(false);
+  const art = useExerciseArt();
   useEffect(() => {
     let live = true;
     void loadLibrary().then((s) => live && setLib(s));
@@ -195,7 +196,7 @@ function WorkoutFields({ task, error, onChange }: { task: BuilderTask; error: bo
       {full && <span className="text-[13px]" style={metaStyle}>{C.workout.full(MAX_INLINE_EXERCISES)}</span>}
       {error && <span className={errText} style={errStyle}>{C.workout.error}</span>}
       <span className="text-[13px]" style={metaStyle}>{C.workout.defaults}</span>
-      {ex.some((e) => hasExerciseIllustration(e.library_exercise_id)) && !open && <span className="text-[13px]" style={metaStyle}>{DEMO_ART_NOTE}.</span>}
+      {ex.some((e) => art.has(e.library_exercise_id)) && !open && <span className="text-[13px]" style={metaStyle}>{DEMO_ART_NOTE}.</span>}
     </div>
   );
 }

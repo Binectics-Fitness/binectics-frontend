@@ -21,13 +21,14 @@ import { clearOnboardingDraft, isDraftTrack, loadOnboardingDraft, resumableDraft
 import { describeCurrencyError } from "@/lib/currencies/helpers";
 import { StageHead } from "./_components";
 import Modal from "@/components/Modal";
-import { MEMBER_STEPS, MEMBER_TOOLS, clampMemberStep, memberCanContinue, memberContinueLabel, memberFinishesAt, memberLanding, persistMemberStep, pickedPath, SKIP, stepOf } from "./_member";
+import { MEMBER_FIGURE_STEP, MEMBER_STEP_SCREENS, MEMBER_TOOLS, clampMemberStep, memberCanContinue, memberContinueLabel, memberFinishesAt, memberLanding, nextMemberStep, persistMemberStep, pickedFigure, pickedPath, previousMemberStep, SKIP, stepOf } from "./_member";
+import { useFigureChoice } from "@/hooks/useExerciseArt";
 import { TRAINER_STEPS } from "./_trainer";
 import { GYM_STEPS } from "./_gym";
 import { DIETITIAN_STEPS } from "./_dietitian";
 
 const STEP_RENDERERS: Record<RoleId, React.ComponentType<{ data: Record<string, unknown>; setField: (k: string, v: unknown) => void; onUploadStart?: () => void; onUploadEnd?: () => void }>[]> = {
-  member: MEMBER_STEPS,
+  member: MEMBER_STEP_SCREENS,
   trainer: TRAINER_STEPS,
   gym: GYM_STEPS,
   dietitian: DIETITIAN_STEPS,
@@ -158,7 +159,11 @@ function OnboardingContent() {
   const trackStep = invitedMember && rawStep === 0 ? 1 : rawStep;
   // The member track is two steps (it was four): a step past its end shows
   // the last one rather than an empty stage.
-  const step = role === "member" ? clampMemberStep(trackStep) : trackStep;
+  // The figure step is the last member step, while the picker is on (both flags);
+  // a gym's member never gets it.
+  const figureChoice = useFigureChoice();
+  const figureStep = figureChoice.available && !invitedMember;
+  const step = role === "member" ? clampMemberStep(trackStep, figureStep) : trackStep;
   const [data, setData] = useState<Record<string, unknown>>({});
   const [isFinishing, setIsFinishing] = useState(false);
   const [isSavingLater, setIsSavingLater] = useState(false);
@@ -648,8 +653,10 @@ function OnboardingContent() {
       // A gym's member has nothing to choose; everyone else picks a path.
       if (!invitedMember && !memberCanContinue(step, data)) return;
       persistMemberStep(step, data, user?.id);
-      if (!invitedMember && !memberFinishesAt(step, data)) {
-        setStep(step + 1);
+      if (!invitedMember && step === MEMBER_FIGURE_STEP) await saveFigure(pickedFigure(data));
+      const next = invitedMember ? null : nextMemberStep(step, data, figureStep);
+      if (next !== null) {
+        setStep(next);
         return;
       }
       await finish(invitedMember ? ROLE_DASHBOARD_ROUTES.member : memberLanding(pickedPath(data)));
@@ -679,15 +686,36 @@ function OnboardingContent() {
     }
   };
 
-  // Skip on "What would you like to use?": finish with nothing picked.
-  const handleSkipTools = async () => {
+  // Saves the figure chosen on the figure step. Never traps: a failed save
+  // says so and onboarding goes on (Settings has the same choice).
+  const saveFigure = async (figure: { body: string; tone: number }) => {
+    try {
+      const res = await authService.updateProfile({ exercise_figure: figure });
+      if (res.success && res.data) updateUser(res.data);
+      else toast.error("We couldn't save your figure. You can choose it in Settings.");
+    } catch {
+      toast.error("We couldn't save your figure. You can choose it in Settings.");
+    }
+  };
+
+  // Skip on "What would you like to use?" (nothing picked) and on "Choose your
+  // figure" (nothing saved): on to the figure step, or finish.
+  const handleSkip = async () => {
     if (advancing) return;
     setAdvancing(true);
     try {
-      const none = { ...data, [MEMBER_TOOLS]: [] };
-      setField(MEMBER_TOOLS, []);
-      persistMemberStep(step, none, user?.id);
-      await finish(memberLanding(pickedPath(none)));
+      let answers = data;
+      if (step !== MEMBER_FIGURE_STEP) {
+        answers = { ...data, [MEMBER_TOOLS]: [] };
+        setField(MEMBER_TOOLS, []);
+        persistMemberStep(step, answers, user?.id);
+        const next = nextMemberStep(step, answers, figureStep);
+        if (next !== null) {
+          setStep(next);
+          return;
+        }
+      }
+      await finish(memberLanding(pickedPath(answers)));
     } finally {
       setAdvancing(false);
     }
@@ -717,7 +745,7 @@ function OnboardingContent() {
 
   const handleBack = () => {
     setStepError(null);
-    if (step > 1) setStep(step - 1);
+    if (step > 1) setStep(role === "member" ? previousMemberStep(step, data) : step - 1);
     // Consistent with the rail: only reopen the role picker while the role
     // is still an open choice (same roleLocked signal that gates the rail).
     else if (step === 1 && !roleLocked) {
@@ -740,7 +768,7 @@ function OnboardingContent() {
     (!invitedMember && !memberCanContinue(step, data)) || isFinishing || advancing || orgLoading;
   // The steps still to come: none once Continue finishes (every path but
   // "on my own" ends on step 1).
-  const upcoming = memberTrack && (invitedMember || memberFinishesAt(step, data)) ? [] : (roleDef?.steps || GENERIC_STEPS).slice(step);
+  const upcoming = memberTrack && (invitedMember || memberFinishesAt(step, data, figureStep)) ? [] : (roleDef?.steps || GENERIC_STEPS).slice(step);
 
   const renderStage = () => {
     if (step === 0 || !role) {
@@ -841,7 +869,7 @@ function OnboardingContent() {
       <div className="ob-mobile-header">
         <Link href="/" style={{ textDecoration: "none" }}><BinecticsLockup /></Link>
         <div style={{ fontFamily: "var(--font-mono)", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--fg-3)" }}>
-          {step === 0 ? "Pick role" : `Step ${step} of ${totalSteps}`}
+          {step === 0 ? "Pick role" : step > totalSteps ? "Your figure" : `Step ${step} of ${totalSteps}`}
           {role && roleDef && <span style={{ marginLeft: 8, color: "var(--ink)", fontWeight: 500 }}>{roleDef.label}</span>}
         </div>
       </div>
@@ -849,7 +877,7 @@ function OnboardingContent() {
       {/* Mobile step dots */}
       {step > 0 && role && (
         <div className="ob-mobile-header" style={{ justifyContent: "center", gap: 4, padding: "8px 16px", borderBottom: "1px solid var(--border)", borderTop: "none" }}>
-          {steps.map((_, i) => (
+          {Array.from({ length: Math.max(steps.length, step) }, (_, i) => (
             <span key={i} style={{ width: 24, height: 4, borderRadius: 2, background: i + 1 <= step ? (i + 1 === step ? "var(--ink)" : "var(--signal)") : "var(--border-2)" }} />
           ))}
         </div>
@@ -982,7 +1010,7 @@ function OnboardingContent() {
           // nothing to type, so there is nothing to save.
           <div className="ob-nav">
             <div className="ob-progress" style={{ fontFamily: "var(--font-mono)", fontSize: 11, textTransform: "uppercase", color: "var(--fg-3)", letterSpacing: "0.05em" }}>
-              {invitedMember ? "" : stepOf(step === 2 ? 2 : 1)}
+              {invitedMember || step >= MEMBER_FIGURE_STEP ? "" : stepOf(step === 2 ? 2 : 1)}
             </div>
             <div className="ob-actions" style={{ display: "flex", gap: 10 }}>
               {(step > 1 || !roleLocked) && (
@@ -990,8 +1018,8 @@ function OnboardingContent() {
                   &larr; Back
                 </button>
               )}
-              {step === 2 && (
-                <button type="button" className="btn-ghost-v2 lg" style={{ minHeight: 44 }} onClick={() => void handleSkipTools()} disabled={advancing || isFinishing}>
+              {(step === 2 || step === MEMBER_FIGURE_STEP) && (
+                <button type="button" className="btn-ghost-v2 lg" style={{ minHeight: 44 }} onClick={() => void handleSkip()} disabled={advancing || isFinishing}>
                   {SKIP}
                 </button>
               )}

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom/vitest";
-import { beforeEach } from "vitest";
+import { beforeEach, vi } from "vitest";
 
 /**
  * The jsdom globals vitest exposes don't reliably carry Storage's
@@ -86,4 +86,20 @@ Object.defineProperty(globalThis, "EventSource", {
   value: MockEventSource,
   writable: true,
   configurable: true,
+});
+
+/**
+ * Rendered exercise figures: tests render components that show exercise art
+ * without a query client, auth or feature flags. By default the hook reports
+ * "no rendered figures" (the kill-switch-off state): built-in art only. The
+ * suites that test the figures themselves load the real module with
+ * `vi.importActual("@/hooks/useExerciseArt")` or mock it with their own set.
+ */
+vi.mock("@/hooks/useExerciseArt", async () => {
+  const { hasBuiltinIllustration } = await import("@/lib/exercises/builtinArt");
+  return {
+    useExerciseArt: () => ({ has: hasBuiltinIllustration, rendered: () => null, pending: false }),
+    useFigureSet: () => ({ set: null, pending: false }),
+    useFigureChoice: () => ({ available: false, baseUrl: null, index: null }),
+  };
 });

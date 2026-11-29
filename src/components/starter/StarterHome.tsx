@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { AsyncSpinner, DSCard, Eyebrow, ListRow, PageHeader } from "@/components/ds";
-import ExerciseIllustration, { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import ExerciseIllustration from "@/components/ExerciseIllustration";
+import { useExerciseArt } from "@/hooks/useExerciseArt";
 import { getExerciseInfo } from "@/lib/exercises/exerciseInfo";
 import { exerciseDetailHref } from "@/lib/exercises/exerciseDetail";
 import { useActiveStarter } from "@/lib/queries/starter";
@@ -50,6 +51,7 @@ export function StarterEmpty() {
  */
 export function StarterHome() {
   const { data, isLoading, isError, error, refetch } = useActiveStarter();
+  const art = useExerciseArt();
 
   if (isLoading) return <AsyncSpinner size="page" label="Loading your program" />;
   if (isError) {
@@ -87,12 +89,12 @@ export function StarterHome() {
                 <ul className="mt-4 flex flex-col gap-2" aria-label="Today's exercises">
                   {today.exercises.map((e, i) => (
                     <li key={`${e.name}-${i}`} className="flex items-center gap-3">
-                      {hasExerciseIllustration(e.mediaId) ? (
+                      {art.has(e.mediaId) ? (
                         <span
                           className="h-14 w-14 shrink-0 overflow-hidden rounded-(--r-2)"
                           style={{ background: "var(--bg-2)", border: "1px solid var(--border)" }}
                         >
-                          <ExerciseIllustration mediaId={e.mediaId} className="block h-full w-full object-contain" />
+                          <ExerciseIllustration mediaId={e.mediaId} name={e.name} size="card" fitParent />
                         </span>
                       ) : (
                         <span aria-hidden="true" className="h-14 w-14 shrink-0" />

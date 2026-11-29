@@ -2,7 +2,8 @@
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { BellOff, BellRing, Pause, Play, RotateCcw, SkipForward, Volume2, VolumeX, Wind, X } from "lucide-react";
-import ExerciseIllustration, { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import ExerciseIllustration from "@/components/ExerciseIllustration";
+import { useExerciseArt } from "@/hooks/useExerciseArt";
 import { clock } from "@/lib/guided/format";
 import { elapsedMs, exerciseStatus, isPaused, remainingMs, type SessionState } from "@/lib/guided/engine";
 
@@ -161,6 +162,7 @@ export function GuidedActive({
   onEnd,
   onEaseOff,
 }: Props) {
+  const art = useExerciseArt();
   const phase = state.phase as "countdown" | "exercise" | "rest";
   const look = LOOK[phase];
   const paused = isPaused(state);
@@ -170,7 +172,7 @@ export function GuidedActive({
   const repsSet = phase === "exercise" && p.kind === "reps";
   const cue = !resting ? p.cues[0] : null;
   const tone = look.fg;
-  const showArt = hasExerciseIllustration(p.mediaId);
+  const showArt = art.has(p.mediaId);
   const where = `Exercise ${state.exIndex + 1} of ${total}` + (p.sets > 1 ? ` · Set ${state.setIndex + 1} of ${p.sets}` : "");
   const label = paused ? "PAUSED" : look.label;
   const heading = resting ? `Next: ${p.name}` : p.name;
@@ -301,7 +303,7 @@ export function GuidedActive({
               className="mt-1 w-full max-w-[240px] overflow-hidden rounded-(--r-3) p-2 sm:max-w-[280px]"
               style={{ background: "var(--bg)" }}
             >
-              <ExerciseIllustration mediaId={p.mediaId} className="block aspect-square h-auto w-full object-contain" />
+              <ExerciseIllustration mediaId={p.mediaId} name={p.name} size="detail" />
             </div>
           )}
           {!!cue && (

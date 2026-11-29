@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
-import ExerciseIllustration, { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import ExerciseIllustration from "@/components/ExerciseIllustration";
+import { useExerciseArt, type ExerciseArt } from "@/hooks/useExerciseArt";
+import { hasBuiltinIllustration } from "@/lib/exercises/builtinArt";
 import { ExerciseGuide } from "@/components/exercises/ExerciseGuide";
 import { ExerciseThumb } from "@/components/programs/ExercisePicker";
 import { loadLibrary, type LibraryState } from "@/components/programs/exerciseLibraryCache";
@@ -27,8 +29,8 @@ import {
 export type LibraryAudience = "trainer" | "dietitian" | "gym";
 
 /** The honest tag: art exists in this app's shipped set, or it does not. */
-export function artTag(e: Pick<LibraryExercise, "id">): ArtTag {
-  return hasExerciseIllustration(e.id) ? "Illustrated" : "Text only";
+export function artTag(e: Pick<LibraryExercise, "id">, has: (id: string) => boolean = hasBuiltinIllustration): ArtTag {
+  return has(e.id) ? "Illustrated" : "Text only";
 }
 
 function Tag({ tag }: { tag: ArtTag }) {
@@ -47,8 +49,8 @@ const meta = (e: LibraryExercise) =>
   [e.category, equipmentLabel(e.equipment), e.timed ? "Hold" : null].filter(Boolean).join(" · ");
 
 /** Thumbnail: the end still where art exists, a quiet dumbbell tile where it does not. */
-function Thumb({ id, size }: { id: string; size: number }) {
-  if (hasExerciseIllustration(id)) return <ExerciseThumb mediaId={id} size={size} />;
+function Thumb({ id, size, art }: { id: string; size: number; art: ExerciseArt }) {
+  if (art.has(id)) return <ExerciseThumb mediaId={id} size={size} />;
   return (
     <div
       className="flex shrink-0 items-center justify-center rounded-(--r-2)"
@@ -92,17 +94,17 @@ function Rail({ label, values, current, onPick, count, format }: {
   );
 }
 
-function Detail({ e, audience }: { e: LibraryExercise; audience: LibraryAudience }) {
+function Detail({ e, audience, art }: { e: LibraryExercise; audience: LibraryAudience; art: ExerciseArt }) {
   const withheld = !memberTextApproved(e.id, e.memberTextApproved) && hasGuidance(e);
   return (
     <div className="flex flex-col gap-4 px-6 py-5" data-testid="library-detail">
       <div className="flex items-center gap-2">
-        <Tag tag={artTag(e)} />
+        <Tag tag={artTag(e, art.has)} />
         <span className="font-mono text-[11px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
       </div>
-      {hasExerciseIllustration(e.id) ? (
-        <div className="flex justify-center rounded-(--r-2) p-3" style={{ background: "var(--bg-2)", border: "1px solid var(--border)" }}>
-          <ExerciseIllustration mediaId={e.id} className="w-full max-w-[320px]" />
+      {art.has(e.id) ? (
+        <div className="flex justify-center rounded-(--r-2) p-3" style={{ background: "var(--bg)", border: "1px solid var(--border)" }}>
+          <ExerciseIllustration mediaId={e.id} name={e.name} size="detail" className="max-w-[320px]" />
         </div>
       ) : (
         <p className="rounded-(--r-2) px-3 py-3 text-[13px]" style={{ background: "var(--bg-2)", border: "1px solid var(--border)", color: "var(--fg-3)" }}>
@@ -135,6 +137,7 @@ function Detail({ e, audience }: { e: LibraryExercise; audience: LibraryAudience
  */
 export default function ExerciseLibraryView({ audience }: { audience: LibraryAudience }) {
   const { isEnabled, isLoading: flagsLoading } = useFeatureFlags();
+  const art = useExerciseArt();
   const [state, setState] = useState<LibraryState>({ status: "loading" });
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState(ALL);
@@ -287,12 +290,12 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                       aria-label={`Open ${e.name}`}
                       className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-bg-2 sm:gap-4"
                     >
-                      <Thumb id={e.id} size={56} />
+                      <Thumb id={e.id} size={56} art={art} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14px] font-medium" style={{ color: "var(--ink)" }}>{e.name}</span>
                         <span className="block font-mono text-[11px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
                       </span>
-                      <Tag tag={artTag(e)} />
+                      <Tag tag={artTag(e, art.has)} />
                     </button>
                   </li>
                 ))}
@@ -308,10 +311,10 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                       className="flex h-full w-full flex-col gap-2 rounded-(--r-3) p-3 text-left hover:bg-bg-2"
                       style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
                     >
-                      <Thumb id={e.id} size={96} />
+                      <Thumb id={e.id} size={96} art={art} />
                       <span className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>{e.name}</span>
                       <span className="font-mono text-[10.5px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
-                      <span className="mt-auto"><Tag tag={artTag(e)} /></span>
+                      <span className="mt-auto"><Tag tag={artTag(e, art.has)} /></span>
                     </button>
                   </li>
                 ))}
@@ -322,7 +325,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
       )}
 
       <Drawer open={!!open} onClose={() => setOpenId(null)} title={open?.name ?? ""} width={480}>
-        {open && <Detail e={open} audience={audience} />}
+        {open && <Detail e={open} audience={audience} art={art} />}
       </Drawer>
     </>
   );
