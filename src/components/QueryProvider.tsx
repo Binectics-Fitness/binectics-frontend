@@ -13,6 +13,8 @@ export default function QueryProvider({ children }: { children: ReactNode }) {
             gcTime: 5 * 60_000,
             retry: 1,
             refetchOnWindowFocus: false,
+            // A read that failed while offline must not stay failed once the network is back.
+            refetchOnReconnect: "always",
           },
         },
       }),
