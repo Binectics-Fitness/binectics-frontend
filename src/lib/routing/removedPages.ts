@@ -66,4 +66,8 @@ export const REMOVED_PAGE_REDIRECTS: RemovedPageRedirect[] = [
   { source: "/status", destination: "/help", permanent: false },
   // A gym-owner "Marketing tools" page of invented KPIs and discount codes.
   { source: "/dashboard/gym-owner/marketing", destination: "/dashboard/gym-owner", permanent: false },
+  // An older copy of the legal documents with invented details (a device
+  // fingerprint, a 24-hour ZIP export). /privacy holds the one set of legal
+  // documents, with the owner's real details read from the API.
+  { source: "/legal", destination: "/privacy", permanent: false },
 ];
