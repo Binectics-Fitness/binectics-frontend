@@ -57,7 +57,7 @@ const BigTimer = memo(function BigTimer({ state, color, subColor }: { state: Ses
     const p = state.plan[state.exIndex];
     return (
       <div className="my-2 flex flex-col items-center">
-        <p className="font-mono text-[56px] leading-none font-medium sm:text-[72px]" style={{ color }} data-testid="guided-reps">
+        <p className="text-[56px] leading-none font-medium tabular-nums sm:text-[72px]" style={{ color }} data-testid="guided-reps">
           {p.reps !== undefined ? `${p.reps} reps` : "Your pace"}
         </p>
         <p className="mt-2 font-mono text-[17px]" style={{ color: subColor }}>
@@ -71,7 +71,7 @@ const BigTimer = memo(function BigTimer({ state, color, subColor }: { state: Ses
       <p
         role="timer"
         aria-hidden="true"
-        className="font-mono leading-none tabular-nums text-[88px] sm:text-[120px]"
+        className="font-medium leading-none tabular-nums text-[88px] sm:text-[120px]"
         style={{ color, opacity: paused ? 0.5 : 1 }}
         data-testid="guided-timer"
       >

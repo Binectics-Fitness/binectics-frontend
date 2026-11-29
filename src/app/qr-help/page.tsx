@@ -76,7 +76,7 @@ export default function QrHelpPage() {
         <div className="flex flex-col gap-3.5">
           {STEPS.map((s) => (
             <div key={s.step} className="grid grid-cols-[40px_1fr] sm:grid-cols-[64px_1fr] items-start gap-3 sm:gap-4 rounded-(--r-3) p-5 sm:p-6" style={{ background: "var(--bg-2)" }}>
-              <span className="text-[24px] sm:text-[32px] font-medium font-mono" style={{ color: "var(--signal)", lineHeight: 1 }}>{s.step}</span>
+              <span className="text-[24px] sm:text-[32px] font-medium tabular-nums" style={{ color: "var(--signal)", lineHeight: 1 }}>{s.step}</span>
               <div>
                 <h3 className="text-[17px] font-medium mb-1.5" style={{ color: "var(--ink)" }}>{s.title}</h3>
                 <p className="text-[13.5px] leading-[1.55] max-w-[55ch]" style={{ color: "var(--fg-2)" }}>{s.desc}</p>
