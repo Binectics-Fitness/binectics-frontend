@@ -4,7 +4,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import MemberHomePage from "@/app/dashboard/member/page";
 import { membershipNotice } from "@/app/dashboard/member/memberHome";
 import { GymClassesLink, gymClassesHref } from "@/app/dashboard/member/_components/GymClassesLink";
-import { MemberDashboardShell, MEMBER_NAV_LINKS, isMemberNavActive } from "@/components/ds/MemberDashboardShell";
+import { MemberDashboardShell } from "@/components/ds/MemberDashboardShell";
+import { MEMBER_NAV_V2, TRAIN_SEGMENTS, memberNavActiveV2 } from "@/lib/member/shellV2";
 import { checkinsService } from "@/lib/api/checkins";
 import { classBookingsService } from "@/lib/api/classBookings";
 import { consultationsService } from "@/lib/api/consultations";
@@ -394,31 +395,20 @@ describe("Classes on My gym (F15)", () => {
 });
 
 describe("member nav (F8)", () => {
-  it("has Billing, and every link is a real page", () => {
-    expect(MEMBER_NAV_LINKS.map((l) => l.label)).toContain("Billing");
-    // No feature flag: Starter is always in the member nav, with no env set.
-    expect(MEMBER_NAV_LINKS.find((l) => l.label === "Starter")?.href).toBe("/dashboard/member/starter");
-    expect(MEMBER_NAV_LINKS.find((l) => l.label === "Billing")?.href).toBe("/dashboard/member/billing");
-    for (const link of MEMBER_NAV_LINKS) expect(isAppRoute(link.href)).toBe(true);
+  it("links every old bar page from Train or Me, and every link is a real page", () => {
+    for (const link of MEMBER_NAV_V2) expect(isAppRoute(link.href)).toBe(true);
+    for (const seg of TRAIN_SEGMENTS) expect(isAppRoute(seg.href)).toBe(true);
+    // Billing and Starter used to be bar links: Billing is under Me, Starter under Train.
+    expect(memberNavActiveV2("/dashboard/member/billing")).toBe("me");
+    expect(TRAIN_SEGMENTS.find((s) => s.key === "starter")?.href).toBe("/dashboard/member/starter");
   });
 
-  it("marks the page by its label, or by its address when it names none", () => {
-    const billing = { label: "Billing", href: "/dashboard/member/billing" };
-    const home = { label: "Home", href: "/dashboard/member" };
-    expect(isMemberNavActive(billing, "", "/dashboard/member/billing")).toBe(true);
-    expect(isMemberNavActive(home, "", "/dashboard/member/billing")).toBe(false);
-    expect(isMemberNavActive(home, "Home", "/dashboard/member/billing")).toBe(true);
-    expect(isMemberNavActive(billing, "Home", "/dashboard/member/billing")).toBe(false);
-  });
-
-  it("shows Billing as the current page on the billing page", () => {
+  it("shows Me as the current page on the billing page", () => {
     mockPathname = "/dashboard/member/billing";
     render(withQuery(<MemberDashboardShell activeLabel=""><p>billing</p></MemberDashboardShell>));
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
-    const billing = within(nav).getByRole("link", { name: "Billing" });
-    expect(billing).toHaveAttribute("href", "/dashboard/member/billing");
-    expect(billing).toHaveAttribute("aria-current", "page");
-    expect(within(nav).getByRole("link", { name: "Home" })).not.toHaveAttribute("aria-current");
+    expect(within(nav).getByRole("link", { name: "Me" })).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Today" })).not.toHaveAttribute("aria-current");
     mockPathname = "/dashboard/member";
   });
 });

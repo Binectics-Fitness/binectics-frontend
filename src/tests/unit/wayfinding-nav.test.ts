@@ -6,7 +6,7 @@ import { SIDEBAR as DIETITIAN_SIDEBAR } from "@/components/ds/DietitianDashboard
 import { SIDEBAR as GYM_SIDEBAR } from "@/components/ds/GymDashboardShell";
 import { SIDEBAR as ADMIN_SIDEBAR } from "@/components/ds/AdminDashboardShell";
 import { accountMenuItems } from "@/components/ds/accountMenuItems";
-import { MEMBER_NAV_LINKS } from "@/components/ds/MemberDashboardShell";
+import { MEMBER_NAV_V2, TRAIN_SEGMENTS } from "@/lib/member/shellV2";
 import { gymClassesHref } from "@/app/dashboard/member/_components/GymClassesLink";
 import { HEALTH_PRIVACY_HREF } from "@/app/dashboard/settings/privacy/HealthAppsCard";
 import { CANCELLATION_POLICY_HREF } from "@/components/provider/CancellationPolicyCard";
@@ -35,7 +35,8 @@ describe("every nav and command link goes to a real page", () => {
     ...ROLES.flatMap((role) => accountMenuItems({ role, is_admin: true }).map((i): [string, string] => [`${role} account menu`, i.href])),
     // Member surfaces (discoverability W3): the member nav, My gym's
     // Classes and the health apps card's policy link.
-    ...MEMBER_NAV_LINKS.map((l): [string, string] => ["member nav", l.href]),
+    ...MEMBER_NAV_V2.map((l): [string, string] => ["member nav", l.href]),
+    ...TRAIN_SEGMENTS.map((l): [string, string] => ["train section", l.href]),
     ["my gym classes", gymClassesHref("6abe5a17882f018fcdb21c61")],
     ["health apps policy", HEALTH_PRIVACY_HREF],
     ...[null, ...ROLES].flatMap((role) => defaultNavigationCommands(role).map((c): [string, string] => [`${role} commands`, c.href])),

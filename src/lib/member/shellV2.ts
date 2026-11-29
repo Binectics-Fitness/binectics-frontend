@@ -1,6 +1,5 @@
 /**
- * The member navigation under the runtime flag `member_shell_v2` (API default
- * OFF; the mobile app reads the same flag). Tab bar A from the product-direction
+ * The member navigation (live for every member, no flag). Tab bar A from the product-direction
  * package: Today, Train, Log or Check in (centre), Progress, Me. Explore leaves
  * the bar and is reached from Today and Me. Messages stays on the web bar
  * (board A10) because the web has no inbox tab.
@@ -11,8 +10,6 @@
  */
 import { AccountType, MembershipSubscriptionStatus, type MembershipSubscription } from "@/lib/types";
 import { SOLO_HREFS } from "@/lib/solo/nav";
-
-export const MEMBER_SHELL_V2_FLAG = "member_shell_v2";
 
 export type MemberNavKey = "today" | "train" | "progress" | "messages" | "me";
 

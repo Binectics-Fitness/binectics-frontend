@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AcceptInvitationPage from "@/app/teams/invite/accept/page";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemberDashboardShell } from "@/components/ds/MemberDashboardShell";
 
 /**
@@ -174,11 +175,13 @@ describe("the invite-accept page before it succeeds", () => {
   });
 });
 
+const withQuery = (ui: React.ReactElement) => <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>;
+
 describe("the member home's way into the gym workspace", () => {
   const openAccountMenu = () => act(() => screen.getByRole("button", { name: "Account menu" }).click());
 
   it("links a gym's staff to the gym's workspace and makes it current", async () => {
-    render(<MemberDashboardShell activeLabel="Home"><p>home</p></MemberDashboardShell>);
+    render(withQuery(<MemberDashboardShell activeLabel="Home"><p>home</p></MemberDashboardShell>));
     openAccountMenu();
     const link = screen.getByRole("menuitem", { name: "Iron Temple workspace" });
     expect(link).toHaveAttribute("href", "/dashboard/gym-owner");
@@ -189,7 +192,7 @@ describe("the member home's way into the gym workspace", () => {
   it("offers nothing extra to a plain member or a gym's trainer", () => {
     for (const orgs of [[], [trainerGym]]) {
       mockOrgs = orgs;
-      const { unmount } = render(<MemberDashboardShell activeLabel="Home"><p>home</p></MemberDashboardShell>);
+      const { unmount } = render(withQuery(<MemberDashboardShell activeLabel="Home"><p>home</p></MemberDashboardShell>));
       openAccountMenu();
       expect(screen.queryByRole("menuitem", { name: /workspace/ })).not.toBeInTheDocument();
       unmount();

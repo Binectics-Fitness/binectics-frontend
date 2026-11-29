@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isOngoing, isSoloMember, type SoloInputs } from "@/lib/solo/rule";
-import { SOLO_HREFS, soloActiveLabel, soloNavLinks } from "@/lib/solo/nav";
+import { SOLO_HREFS } from "@/lib/solo/nav";
 import { applyDelta, aimPosition, inverse, railFill, waterSentence } from "@/lib/solo/waterModel";
 import { atCap, daysLabel, toggleDay, withTick } from "@/lib/solo/checklistModel";
 import { newOpId } from "@/lib/solo/time";
@@ -33,16 +33,8 @@ describe("isSoloMember (same rule as mobile)", () => {
   });
 });
 
-describe("solo top bar links", () => {
-  it("lists every link in the design's order", () => {
-    expect(soloNavLinks().map((l) => l.label)).toEqual(["Today", "Fasting", "Water", "Progress", "Log", "Explore"]);
-  });
-  it("keeps the existing log pages under Log and Home as Today", () => {
-    expect(soloActiveLabel("Home", "/dashboard/member")).toBe("Today");
-    expect(soloActiveLabel("", "/dashboard/member/weight-log")).toBe("Log");
-    expect(soloActiveLabel("", "/dashboard/member/meal-log/")).toBe("Log");
-    expect(soloActiveLabel("Water", "/dashboard/member/water")).toBe("Water");
-    expect(soloActiveLabel("", "/dashboard/member/requests")).toBe("");
+describe("solo hrefs", () => {
+  it("points Explore at the marketplace", () => {
     expect(SOLO_HREFS.explore).toBe("/marketplace");
   });
 });
