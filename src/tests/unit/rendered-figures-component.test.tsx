@@ -77,9 +77,9 @@ describe("ExerciseIllustration with rendered figures", () => {
     loadAll(container);
     expect(opacities(container)).toEqual(["1", "0"]);
     act(() => void vi.advanceTimersByTime(1300));
-    expect(opacities(container)).toEqual(["0", "1"]);
+    expect(opacities(container)[1]).toBe("1");
     act(() => void vi.advanceTimersByTime(1300));
-    expect(opacities(container)).toEqual(["1", "0"]);
+    expect(opacities(container)[0]).toBe("1");
   });
 
   it("does not animate before the second still has loaded", () => {

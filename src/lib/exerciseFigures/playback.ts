@@ -1,10 +1,10 @@
 /**
  * Playback model, one shared set of constants (INTEGRATION-SPEC.md section 5).
  * Stills crossfade: each stage is held for HOLD_MS and the fade takes FADE_MS
- * (ease in-out). One full cycle of two stages is 2 x (700 + 600) = 2.6 s.
+ * (ease in-out). One full cycle of two stages is 2 x (850 + 450) = 2.6 s. Tuned from the draft 700/600: a shorter overlap means less double-figure ghost.
  */
-export const STAGE_HOLD_MS = 700;
-export const STAGE_FADE_MS = 600;
+export const STAGE_HOLD_MS = 850;
+export const STAGE_FADE_MS = 450;
 export const STEP_MS = STAGE_HOLD_MS + STAGE_FADE_MS;
 
 /**

@@ -66,6 +66,18 @@ function useOnScreen(ref: React.RefObject<HTMLElement | null>): boolean {
   return inView && tabVisible;
 }
 
+/**
+ * The stills are flattened onto paper and the floor shadow runs to the left, right and bottom
+ * edge, which shows as a faint floor rectangle on the page. Fading those edges to transparent
+ * lets the shadow dissolve into the tile behind it (light theme only; no art is changed).
+ */
+const EDGE_FADE = {
+  maskImage: "linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, #000 90%, transparent)",
+  maskComposite: "intersect",
+  WebkitMaskImage: "linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to bottom, #000 90%, transparent)",
+  WebkitMaskComposite: "source-in",
+} as const;
+
 const fill = { position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" } as const;
 
 /**
@@ -120,7 +132,7 @@ export default function ExerciseIllustration({
   const usable = urls && !dead;
   const allLoaded = !!usable && urls.every((u) => loaded[u.src]);
   const firstLoaded = !!usable && !!loaded[urls[0].src];
-  const active = useStageIndex(usable ? urls.length : 1, !!usable && allLoaded && onScreen && !reduced && urls.length > 1);
+  const shown = useStageIndex(usable ? urls.length : 1, !!usable && allLoaded && onScreen && !reduced && urls.length > 1);
 
   if (!mediaId || (!builtin && !rendered)) return null;
   const label = name ?? humanizeExerciseId(mediaId);
@@ -133,7 +145,7 @@ export default function ExerciseIllustration({
       role={usable ? "img" : undefined}
       aria-label={usable ? label : undefined}
       data-art={mode}
-      data-stage={usable ? urls[active]?.stage : undefined}
+      data-stage={usable ? urls[shown]?.stage : undefined}
       className={`relative overflow-hidden ${className ?? ""}`}
       // The stills are flattened onto paper (the app's --bg): the box takes the same colour, so a still
       // in a taller tile (a square thumbnail) letterboxes invisibly instead of as bands.
@@ -173,8 +185,16 @@ export default function ExerciseIllustration({
             }}
             style={{
               ...fill,
-              opacity: i === (urls.length > 1 ? active : 0) && loaded[u.src] ? 1 : 0,
-              transition: reduced ? undefined : `opacity ${STAGE_FADE_MS}ms ease-in-out`,
+              ...EDGE_FADE,
+              // The incoming still fades in ON TOP of the outgoing one, which stays fully opaque until the
+              // fade has finished (then drops at once): no dip in brightness, a plain dissolve.
+              zIndex: i === shown ? 2 : 1,
+              opacity: i === shown && loaded[u.src] ? 1 : 0,
+              transition: reduced
+                ? undefined
+                : i === shown
+                  ? `opacity ${STAGE_FADE_MS}ms ease-in-out`
+                  : `opacity 0s linear ${STAGE_FADE_MS}ms`,
             }}
           />
         ))}
