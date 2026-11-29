@@ -44,6 +44,15 @@ beforeEach(() => {
   searchParams = new URLSearchParams();
 });
 
+// glute-bridge was approved on 29 Nov 2026; this test needs a withheld Starter exercise, so keep it withheld here.
+vi.mock("@/lib/exercises/memberTextAllowlist.generated", async () => {
+  const real = await vi.importActual<typeof import("@/lib/exercises/memberTextAllowlist.generated")>("@/lib/exercises/memberTextAllowlist.generated");
+  return {
+    MEMBER_TEXT_APPROVED_IDS: real.MEMBER_TEXT_APPROVED_IDS.filter((i) => i !== "glute-bridge"),
+    MEMBER_TEXT_WITHHELD_IDS: [...real.MEMBER_TEXT_WITHHELD_IDS, "glute-bridge"].sort(),
+  };
+});
+
 describe("ChoiceGroup", () => {
   function Harness() {
     const [v, setV] = useState<string | null>(null);

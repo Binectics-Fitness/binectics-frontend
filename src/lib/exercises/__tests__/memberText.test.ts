@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -10,12 +10,26 @@ import { buildPlan } from "@/lib/guided/engine";
 import { ExerciseDetail } from "@/components/exercises/ExerciseDetail";
 import { normalizeLibrary } from "../library";
 
+// The drift tests below need withheld Starter exercises. Those 11 were approved on 29 Nov 2026, so the tests run
+// against a fixture that keeps them withheld; the first test checks the real generated lists.
+vi.mock("../memberTextAllowlist.generated", async () => {
+  const real = await vi.importActual<typeof import("../memberTextAllowlist.generated")>("../memberTextAllowlist.generated");
+  const keep = new Set<string>(['arm-circles','cat-cow','dumbbell-romanian-deadlift','dumbbell-shoulder-press','glute-bridge','good-morning','hip-circles','knee-plank','leg-press','single-leg-reach','standing-knee-raise']);
+  return {
+    MEMBER_TEXT_APPROVED_IDS: real.MEMBER_TEXT_APPROVED_IDS.filter((i) => !keep.has(i)),
+    MEMBER_TEXT_WITHHELD_IDS: [...real.MEMBER_TEXT_WITHHELD_IDS, ...keep].sort(),
+  };
+});
+
 const wrap = (ui: React.ReactElement) =>
   render(createElement(QueryClientProvider, { client: new QueryClient() }, ui));
 
 describe("member text gate", () => {
-  it("the two generated lists are disjoint and the withheld set is the owner's 50", () => {
-    expect(MEMBER_TEXT_WITHHELD_IDS).toHaveLength(50);
+  it("the real generated lists are disjoint and only four exercises stay withheld", async () => {
+    const real = await vi.importActual<typeof import("../memberTextAllowlist.generated")>("../memberTextAllowlist.generated");
+    expect(real.MEMBER_TEXT_WITHHELD_IDS).toEqual(["barbell-front-squat", "kettlebell-swing", "single-arm-kettlebell-press", "sumo-deadlift"]);
+    expect(real.MEMBER_TEXT_APPROVED_IDS).toHaveLength(103);
+    expect(real.MEMBER_TEXT_APPROVED_IDS.filter((i) => real.MEMBER_TEXT_WITHHELD_IDS.includes(i))).toEqual([]);
     expect(MEMBER_TEXT_APPROVED_IDS.filter((i) => MEMBER_TEXT_WITHHELD_IDS.includes(i))).toEqual([]);
   });
 
