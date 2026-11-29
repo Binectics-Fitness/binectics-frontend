@@ -34,7 +34,7 @@ export function FilterPill({ label, count, active, onClick }: FilterPillProps) {
       {label}
       {count != null && (
         <span
-          className="font-mono text-[10.5px]"
+          className="text-[11px] tabular-nums"
           style={{ opacity: active ? 0.7 : 0.5 }}
         >
           {count}

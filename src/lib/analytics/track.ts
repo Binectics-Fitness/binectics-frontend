@@ -20,6 +20,10 @@ export const ANALYTICS_EVENTS = {
   sign_up_start: ["role"],
   /** An account was created. */
   sign_up_complete: ["role"],
+  /** The exercise Library was opened (audience: member, trainer, dietitian or gym). Same name as mobile. */
+  library_opened: ["audience"],
+  /** One exercise in the Library was opened (its library id, no free text). Same name as mobile. */
+  library_exercise_viewed: ["audience", "exercise"],
 } as const;
 
 export type AnalyticsEvent = keyof typeof ANALYTICS_EVENTS;
