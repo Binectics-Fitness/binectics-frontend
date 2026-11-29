@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { DashboardMobileNav, MarketingMobileNav } from "../MobileNav";
 import { AdminDashboardShell } from "../AdminDashboardShell";
 import { MemberDashboardShell } from "../MemberDashboardShell";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ShellAccountMenu } from "../ShellAccountMenu";
 import { isScrollLocked } from "@/lib/ui/scrollLock";
 
@@ -302,12 +303,15 @@ describe("layers above the drawer", () => {
 });
 
 describe("member shell phone menu", () => {
-  const mountMember = () =>
-    render(
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const memberTree = () => (
+    <QueryClientProvider client={client}>
       <MemberDashboardShell activeLabel="Home">
         <button type="button">Page action</button>
-      </MemberDashboardShell>,
-    );
+      </MemberDashboardShell>
+    </QueryClientProvider>
+  );
+  const mountMember = () => render(memberTree());
   const trigger = () => screen.getByRole("button", { name: "Open menu" });
 
   it("is a labelled modal dialog with focus inside, and the trigger reports its state", async () => {
@@ -380,19 +384,15 @@ describe("member shell phone menu", () => {
     await user.click(trigger());
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     pathname = "/dashboard/bookings";
-    rerender(
-      <MemberDashboardShell activeLabel="Home">
-        <button type="button">Page action</button>
-      </MemberDashboardShell>,
-    );
+    rerender(memberTree());
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("closes at the xl breakpoint (80rem; the full member bar with Tracking overflows 1024px), stays closed on the way back, and focuses <main>", async () => {
+  it("closes at the lg breakpoint (64rem; the five-item bar fits from 1024px), stays closed on the way back, and focuses <main>", async () => {
     const user = userEvent.setup();
     mountMember();
     await user.click(trigger());
-    expect(window.matchMedia).toHaveBeenCalledWith("(min-width: 80rem)");
+    expect(window.matchMedia).toHaveBeenCalledWith("(min-width: 64rem)");
     trigger().style.display = "none";
     resizeTo(true);
     expect(screen.queryByRole("dialog")).toBeNull();

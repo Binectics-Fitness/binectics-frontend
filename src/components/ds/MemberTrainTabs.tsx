@@ -6,7 +6,7 @@ import { TRAIN_SEGMENTS, trainSegmentFor } from "@/lib/member/shellV2";
 
 /**
  * Train's sections as links styled like filter pills, shown above the pages
- * that belong to Train (flag `member_shell_v2`): Plan, Starter, Meal plans,
+ * that belong to Train : Plan, Starter, Meal plans,
  * Sessions. They are the existing pages, grouped; nothing is rebuilt.
  */
 export function MemberTrainTabs() {

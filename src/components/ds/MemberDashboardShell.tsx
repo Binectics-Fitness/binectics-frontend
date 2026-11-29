@@ -3,23 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
-import { useOptionalOrganization } from "@/contexts/OrganizationContext";
-import { paidContentService } from "@/lib/api/paidContent";
 import { ShellAccountMenu } from "@/components/ds/ShellAccountMenu";
 import { ShellNotificationBell } from "@/components/ds/ShellNotificationBell";
 import { BinecticsLockup } from "@/components/BinecticsLogo";
 import { openCommandBar } from "@/hooks/useCommandBar";
-import { Fragment, useEffect, useState } from "react";
 import { useNavDrawer } from "@/lib/ui/useNavDrawer";
 import { useMessagingUnread } from "@/components/messaging/queries";
 import { useWorkspaceSwitch } from "@/hooks/useWorkspaceSwitch";
-import { useFeatureFlags } from "@/hooks/useFeatureFlags";
-import { paidContentOn } from "@/lib/paidContent/helpers";
-import { useIsSoloMember } from "@/hooks/useIsSoloMember";
-import { SOLO_MENU_LINKS, TRACKING_LABEL, isTrackingPage, soloActiveLabel, soloNavLinks, trackingNavLinks } from "@/lib/solo/nav";
-import { MemberTrackingMenu } from "@/components/ds/MemberTrackingMenu";
+import { SOLO_MENU_LINKS } from "@/lib/solo/nav";
 import { MemberTrainTabs } from "@/components/ds/MemberTrainTabs";
-import { useMemberShellV2 } from "@/hooks/useMemberShellV2";
 import { useMemberCentreAction } from "@/hooks/useMemberCentreAction";
 import { MEMBER_NAV_V2, memberNavActiveV2 } from "@/lib/member/shellV2";
 
@@ -30,47 +22,6 @@ function I({ children, d }: { children?: React.ReactNode; d?: string }) {
       {d ? <path d={d} /> : children}
     </svg>
   );
-}
-
-/* ── Nav items ──
- * Billing is here so a member can find auto-renew, cards and Renew without
- * going through Settings (discoverability F8). Payments is what they owe,
- * what they paid and their receipts. */
-const BASE_MEMBER_NAV_LINKS = [
-  { label: "Home",        href: "/dashboard/member" },
-  { label: "Marketplace", href: "/marketplace" },
-  { label: "Saved",       href: "/dashboard/saved-providers" },
-  { label: "Bookings",    href: "/dashboard/bookings" },
-  { label: "Messages",    href: "/dashboard/messages" },
-  { label: "Meal plans",  href: "/dashboard/member/meal-plans" },
-  { label: "Workouts",    href: "/dashboard/member/workouts" },
-  { label: "Activity",    href: "/dashboard/member/activity" },
-  { label: "Reports",     href: "/dashboard/member/reports" },
-  { label: "Requests",    href: "/dashboard/member/requests" },
-  { label: "Billing",     href: "/dashboard/member/billing" },
-  { label: "Payments",    href: "/dashboard/member/payments" },
-];
-
-/** The Starter Program link. */
-export const STARTER_NAV_LINK = { label: "Starter", href: "/dashboard/member/starter" };
-
-/** Shown while paid content is on (runtime flag `paid_content`), before Billing. */
-export const PURCHASES_NAV_LINK = { label: "Purchases", href: "/dashboard/member/purchases" };
-
-/** The member's nav links, with "Starter" after Requests. */
-export const MEMBER_NAV_LINKS = [...BASE_MEMBER_NAV_LINKS.slice(0, 8), STARTER_NAV_LINK, ...BASE_MEMBER_NAV_LINKS.slice(8)];
-
-/**
- * Whether a nav link is the current page: the page names its label, and a
- * page that names none (activeLabel "") is matched by its address.
- */
-export function isMemberNavActive(
-  link: { label: string; href: string },
-  activeLabel: string,
-  pathname: string | null,
-): boolean {
-  if (activeLabel) return link.label === activeLabel;
-  return !!pathname && pathname.replace(/\/$/, "") === link.href;
 }
 
 /* ── Unread count on the Messages link ── */
@@ -87,9 +38,8 @@ function NavCount({ count }: { count: number }) {
   );
 }
 
-/* ── The centre action of the new bar: Check in for a gym member, Log for everyone else ── */
+/* ── The centre action: Check in for a gym member, Log for everyone else ── */
 function CentreAction({ active }: { active: boolean }) {
-  // Its own component so the memberships are read only while the flag is on.
   const action = useMemberCentreAction(true);
   return (
     <Link
@@ -110,129 +60,19 @@ interface MemberDashboardShellProps {
   actions?: React.ReactNode;
 }
 
-/* ── "Holds paid content" cache ──
- * A member who holds content keeps the Purchases link when the flag is off.
- * "Yes" is kept for the session; "no" for ten minutes (they may be given
- * something). Module memory first, sessionStorage behind it (try/catch:
- * private windows and blocked storage throw).
- */
-const HOLDS_NO_TTL_MS = 10 * 60_000;
-const holdsMemory = new Map<string, { holds: boolean; at: number }>();
-const holdsKey = (userId: string) => `bx.holdsPaidContent.${userId}`;
-
-/** Test seam: forget what was cached. */
-export function resetHoldsCache(): void {
-  holdsMemory.clear();
-  try {
-    window.sessionStorage.clear();
-  } catch {
-    /* storage unavailable */
-  }
-}
-
-function readHoldsCache(userId: string): boolean | null {
-  let entry = holdsMemory.get(userId);
-  if (!entry) {
-    try {
-      const raw = window.sessionStorage.getItem(holdsKey(userId));
-      const parsed = raw ? (JSON.parse(raw) as { holds?: unknown; at?: unknown }) : null;
-      if (parsed && typeof parsed.holds === "boolean" && typeof parsed.at === "number") {
-        entry = { holds: parsed.holds, at: parsed.at };
-        holdsMemory.set(userId, entry);
-      }
-    } catch {
-      /* storage unavailable */
-    }
-  }
-  if (!entry) return null;
-  if (!entry.holds && Date.now() - entry.at > HOLDS_NO_TTL_MS) return null;
-  return entry.holds;
-}
-
-function writeHoldsCache(userId: string, holds: boolean): void {
-  const entry = { holds, at: Date.now() };
-  holdsMemory.set(userId, entry);
-  try {
-    window.sessionStorage.setItem(holdsKey(userId), JSON.stringify(entry));
-  } catch {
-    /* storage unavailable */
-  }
-}
-
 /* ── Component ──
- * A small wrapper asks whether the member is solo (see lib/solo/rule.ts) and
- * hands the answer down; solo members get the short bar. */
-export function MemberDashboardShell(props: MemberDashboardShellProps) {
-  const { solo } = useIsSoloMember();
-  return <MemberShellView {...props} solo={solo === true} />;
-}
-
-interface MemberShellViewProps extends MemberDashboardShellProps {
-  /** The member is solo (see lib/solo/rule.ts): the short bar replaces the full one. */
-  solo?: boolean;
-}
-
-function MemberShellView({ activeLabel, children, actions, solo = false }: MemberShellViewProps) {
+ * The one member navigation: Today, Train, Progress, Messages, Me, with the
+ * centre Log / Check in action. Every member sees it, solo or coached. */
+export function MemberDashboardShell({ children, actions }: MemberDashboardShellProps) {
   const { user, logout } = useAuth();
   const pathname = usePathname();
   const unreadMessages = useMessagingUnread();
-  const { isEnabled, isLoading: flagsLoading } = useFeatureFlags();
-  const currentOrgId = useOptionalOrganization()?.currentOrg?._id ?? null;
-  // "Purchases" shows while paid content is on for the current workspace
-  // (global when none; see paidContentOn), OR when this member already holds
-  // something. The second part is why: a flag turned off later must not hide
-  // programs and meal plans a member bought or was given. It is a
-  // one-row entitlement read, made only while the flag is off.
-  const flagOn = paidContentOn(isEnabled, currentOrgId);
-  const userId = user?.id;
-  const [holdsContent, setHoldsContent] = useState(false);
-  useEffect(() => {
-    // Flags read "off" while they load; asking then would make the read on
-    // every mount for a member whose flag is on. The answer is cached, so a
-    // page-to-page move does not repeat it.
-    if (flagOn || flagsLoading || !userId) return;
-    const cached = readHoldsCache(userId);
-    if (cached !== null) return;
-    let active = true;
-    void paidContentService
-      .myEntitlements(1)
-      .then((res) => {
-        if (!res.success) return;
-        const holds = (res.data?.items.length ?? 0) > 0;
-        writeHoldsCache(userId, holds);
-        if (active && holds) setHoldsContent(true);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [flagOn, flagsLoading, userId]);
-  const holdsCached = userId ? readHoldsCache(userId) === true : false;
-  const memberNavLinks = flagOn || holdsContent || holdsCached
-    ? [...MEMBER_NAV_LINKS.slice(0, -1), PURCHASES_NAV_LINK, ...MEMBER_NAV_LINKS.slice(-1)]
-    : MEMBER_NAV_LINKS;
-  // Solo members (no provider, nothing pending) get their own short bar.
-  // While the answer is unknown, or for anyone else, the bar is exactly what
-  // it always was.
-  // With the runtime flag `member_shell_v2` on, every member gets the one bar
-  // (Today, Train, Progress, Messages, Me) and the centre Log / Check in
-  // action; solo or not. Off, nothing below changes.
-  const v2 = useMemberShellV2();
-  const isSolo = solo && !v2;
-  const navLinks = v2 ? MEMBER_NAV_V2 : isSolo ? soloNavLinks() : memberNavLinks;
-  const navActiveLabel = isSolo ? soloActiveLabel(activeLabel, pathname) : activeLabel;
-  const v2Active = v2 ? memberNavActiveV2(pathname) : null;
-  const accountExtras = solo || v2 ? SOLO_MENU_LINKS : undefined;
-  const linkActive = (link: { label: string; href: string }) =>
-    v2 ? v2Active === (link as { key?: string }).key : isMemberNavActive(link, navActiveLabel, pathname);
+  const navLinks = MEMBER_NAV_V2;
+  const navActive = memberNavActiveV2(pathname);
+  const accountExtras = SOLO_MENU_LINKS;
+  const linkActive = (link: { key: string }) => navActive === link.key;
   // The centre action is current on the Log pages.
-  const centreActive = v2 && v2Active === "log";
-  // The short bar (solo, or the new five) fits from lg; the full one from xl.
-  const compact = isSolo || v2;
-  // Everyone else reaches their own tools from "Tracking", right after Home
-  // (the solo bar already lists them).
-  const showTracking = !isSolo && !v2;
-  const onTrackingPage = showTracking && isTrackingPage(activeLabel, pathname);
+  const centreActive = navActive === "log";
   // A gym's staff reach the gym's dashboard from here (F1).
   const workspaceLink = useWorkspaceSwitch(false);
   const memberInitials =
@@ -250,14 +90,14 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
     triggerRef: mobileTriggerRef,
     overlayRef: mobileOverlayRef,
     panelRef: mobilePanelRef,
-  } = useNavDrawer(compact ? "(min-width: 64rem)" : "(min-width: 80rem)");
+  } = useNavDrawer("(min-width: 64rem)");
   const setMobileOpen = (next: boolean) => (next ? openMobileMenu() : closeMobileMenu());
 
   return (
     <div className="min-h-screen" style={{ background: "var(--bg-2)" }}>
       {/* ── Desktop top nav (lg and up) ── */}
       <header
-        className={`sticky top-0 z-50 hidden ${compact ? "lg:block" : "xl:block"}`}
+        className={`sticky top-0 z-50 hidden lg:block`}
         style={{
           background: "oklch(0.985 0.005 85 / 0.85)",
           backdropFilter: "blur(8px) saturate(140%)",
@@ -276,16 +116,16 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
 
           {/* Center — nav links */}
           <nav className="flex items-center" style={{ gap: 4 }} aria-label="Main navigation">
-            {navLinks.map((link, i) => {
+            {navLinks.map((link) => {
               const isActive = linkActive(link);
               return (
-                <Fragment key={link.label}>
                 <Link
+                  key={link.key}
                   href={link.href}
                   aria-current={isActive ? "page" : undefined}
                   // No wrapping. The solo bar gets a little more padding
                   // from xl; the full bar needs every pixel it has.
-                  className={`whitespace-nowrap rounded-(--r-2) px-2 py-1.5 text-[13.5px] ${isSolo ? "xl:px-2.5" : ""} ${isActive ? "font-medium" : ""}`}
+                  className={`whitespace-nowrap rounded-(--r-2) px-2 py-1.5 text-[13.5px] ${isActive ? "font-medium" : ""}`}
                   style={{
                     color: isActive ? "var(--ink)" : "var(--fg-2)",
                     background: isActive ? "var(--bg-3)" : undefined,
@@ -308,15 +148,13 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
                   {link.label}
                   {link.href === "/dashboard/messages" && <NavCount count={unreadMessages} />}
                 </Link>
-                {showTracking && i === 0 && <MemberTrackingMenu active={onTrackingPage} pathname={pathname} />}
-                </Fragment>
               );
             })}
           </nav>
 
           {/* Right — actions */}
           <div className="flex items-center" style={{ gap: 8 }}>
-            {v2 && <CentreAction active={centreActive} />}
+            <CentreAction active={centreActive} />
 
             {/* Search — opens the global command bar (also ⌘K / Ctrl-K) */}
             <button
@@ -372,7 +210,7 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
 
       {/* ── Phone + tablet top bar ── */}
       <header
-        className={`${compact ? "lg:hidden" : "xl:hidden"} sticky top-0 z-50 flex items-center justify-between`}
+        className={`lg:hidden sticky top-0 z-50 flex items-center justify-between`}
         style={{
           height: 56,
           padding: "0 16px",
@@ -389,7 +227,7 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
 
         {/* Right — bell + avatar + hamburger */}
         <div className="flex items-center" style={{ gap: 8 }}>
-          {v2 && <CentreAction active={centreActive} />}
+          <CentreAction active={centreActive} />
           <ShellNotificationBell />
           <Link
             href="/dashboard/settings"
@@ -434,7 +272,7 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
 
       {/* ── Mobile dropdown overlay ── */}
       {mobileOpen && (
-        <div ref={mobileOverlayRef} className={`fixed inset-0 z-50 ${compact ? "lg:hidden" : "xl:hidden"}`} style={{ animation: "fade-in var(--motion-base, 220ms) var(--ease, ease-out)" }}>
+        <div ref={mobileOverlayRef} className={`fixed inset-0 z-50 lg:hidden`} style={{ animation: "fade-in var(--motion-base, 220ms) var(--ease, ease-out)" }}>
           {/* Backdrop */}
           <div
             className="absolute inset-0"
@@ -481,11 +319,11 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
 
             {/* Nav links */}
             <nav className="flex flex-col px-5 pt-6" style={{ gap: 4 }} aria-label="Mobile navigation">
-              {navLinks.map((link, i) => {
+              {navLinks.map((link) => {
                 const isActive = linkActive(link);
                 return (
-                  <Fragment key={link.label}>
                   <Link
+                    key={link.key}
                     href={link.href}
                     aria-current={isActive ? "page" : undefined}
                     onClick={() => setMobileOpen(false)}
@@ -500,39 +338,6 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
                     {link.label}
                     {link.href === "/dashboard/messages" && <NavCount count={unreadMessages} />}
                   </Link>
-                  {showTracking && i === 0 && (
-                    <div role="group" aria-labelledby="phone-tracking-h" className="flex flex-col" style={{ gap: 4 }}>
-                      <span
-                        id="phone-tracking-h"
-                        className="font-mono text-[11px] uppercase tracking-[0.06em]"
-                        style={{ padding: "10px 12px 2px", color: "var(--fg-3)" }}
-                      >
-                        {TRACKING_LABEL}
-                      </span>
-                      {trackingNavLinks().map((t) => {
-                        const here = pathname?.replace(/\/$/, "") ?? "";
-                        const current = here === t.href || here.startsWith(`${t.href}/`);
-                        return (
-                          <Link
-                            key={t.href}
-                            href={t.href}
-                            aria-current={current ? "page" : undefined}
-                            onClick={() => setMobileOpen(false)}
-                            className={`flex items-center rounded-(--r-2) text-[16px] ${current ? "font-medium" : ""}`}
-                            style={{
-                              height: 48,
-                              padding: "0 12px 0 24px",
-                              color: current ? "var(--ink)" : "var(--fg-2)",
-                              background: current ? "var(--bg-3)" : undefined,
-                            }}
-                          >
-                            {t.label}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  )}
-                  </Fragment>
                 );
               })}
             </nav>
@@ -600,7 +405,7 @@ function MemberShellView({ activeLabel, children, actions, solo = false }: Membe
         className="mx-auto flex flex-col flex-1"
         style={{ maxWidth: 1100, padding: 28 }}
       >
-        {v2 && <MemberTrainTabs />}
+        <MemberTrainTabs />
         {actions && (
           <div className="flex justify-end mb-4" style={{ gap: 8 }}>
             {actions}

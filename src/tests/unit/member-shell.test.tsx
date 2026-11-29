@@ -1,21 +1,14 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemberDashboardShell, resetHoldsCache } from "@/components/ds/MemberDashboardShell";
+import { MemberDashboardShell } from "@/components/ds/MemberDashboardShell";
 import { marketplaceService } from "@/lib/api/marketplace";
 import { MembershipSubscriptionStatus } from "@/lib/types";
 
-/** Runtime flag member_shell_v2: off keeps the old bar exactly, on shows tab bar A. */
-const state = vi.hoisted(() => ({ on: false, path: "/dashboard/member" }));
+/** The one member navigation (tab bar A), for every member: no flag. */
+const state = vi.hoisted(() => ({ path: "/dashboard/member" }));
 
-vi.mock("@/hooks/useIsSoloMember", () => ({ useIsSoloMember: () => ({ solo: false, isLoading: false }) }));
-vi.mock("@/hooks/useFeatureFlags", () => ({
-  useFeatureFlags: () => ({
-    isEnabled: () => false,
-    data: { flags: { member_shell_v2: state.on }, organizations: [] },
-    isLoading: false,
-  }),
-}));
 vi.mock("@/contexts/OrganizationContext", () => ({
   useOptionalOrganization: () => ({ organizations: [], currentOrg: null, setCurrentOrg: vi.fn() }),
 }));
@@ -45,32 +38,20 @@ const barLabels = () =>
     .getAllByRole("link")
     .map((a) => a.textContent);
 
-describe("member shell v2", () => {
+describe("member shell", () => {
   beforeEach(() => {
-    state.on = false;
     state.path = "/dashboard/member";
-    resetHoldsCache();
     vi.restoreAllMocks();
     vi.spyOn(marketplaceService, "getMyMembershipSubscriptions").mockResolvedValue({ success: true, data: [] } as never);
   });
 
-  it("flag off: the old bar, no centre action, no memberships read", () => {
-    mount();
-    expect(barLabels()).toContain("Marketplace");
-    expect(barLabels()).toContain("Workouts");
-    expect(screen.queryByTestId("member-centre-action")).toBeNull();
-    expect(marketplaceService.getMyMembershipSubscriptions).not.toHaveBeenCalled();
-  });
-
-  it("flag on: Today, Train, Progress, Messages, Me and a Log action; Explore is off the bar", async () => {
-    state.on = true;
+  it("has Today, Train, Progress, Messages, Me and a Log action; Explore is off the bar", async () => {
     mount();
     expect(barLabels()).toEqual(["Today", "Train", "Progress", "Messages", "Me"]);
     expect((await screen.findAllByTestId("member-centre-action"))[0].textContent).toBe("Log");
   });
 
-  it("flag on: the Train pages get their section links", () => {
-    state.on = true;
+  it("the Train pages get their section links", () => {
     state.path = "/dashboard/bookings";
     mount();
     const train = screen.getByRole("navigation", { name: "Train" });
@@ -78,13 +59,34 @@ describe("member shell v2", () => {
     expect(within(train).getByRole("link", { name: "Sessions" }).getAttribute("aria-current")).toBe("page");
   });
 
-  it("flag on: a gym member sees Check in", async () => {
-    state.on = true;
+  it("a gym member sees Check in", async () => {
     vi.spyOn(marketplaceService, "getMyMembershipSubscriptions").mockResolvedValue({
       success: true,
       data: [{ status: MembershipSubscriptionStatus.ACTIVE, organization_id: { _id: "g", name: "Gym", account_type: "gym_owner" } }],
     } as never);
     mount();
     expect((await screen.findAllByText("Check in"))[0]).toBeTruthy();
+  });
+
+  it("the account menu carries Privacy and sharing and Help for every member", async () => {
+    mount();
+    await userEvent.click(screen.getAllByRole("button", { name: "Account menu" })[0]);
+    expect(screen.getByRole("menuitem", { name: "Privacy and sharing" })).toHaveAttribute("href", "/dashboard/settings/privacy");
+    expect(screen.getByRole("menuitem", { name: "Help" })).toHaveAttribute("href", "/help");
+  });
+
+  it.each([
+    ["/dashboard/member/billing", "Me"],
+    ["/dashboard/member/requests", "Me"],
+    ["/dashboard/saved-providers", "Me"],
+    ["/dashboard/member/workouts", "Train"],
+    ["/dashboard/member/meal-plans", "Train"],
+    ["/dashboard/member/activity", "Progress"],
+    ["/dashboard/member/fasting", "Today"],
+  ])("%s highlights %s", (path, label) => {
+    state.path = path;
+    mount();
+    const nav = screen.getAllByRole("navigation", { name: "Main navigation" })[0];
+    expect(within(nav).getByRole("link", { name: label })).toHaveAttribute("aria-current", "page");
   });
 });
