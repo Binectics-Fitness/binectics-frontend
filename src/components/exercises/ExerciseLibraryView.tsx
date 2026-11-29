@@ -280,7 +280,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
           <section className="flex min-w-0 flex-col gap-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <label
-                className="flex h-11 flex-1 items-center gap-2.5 rounded-(--r-2) px-3.5"
+                className="flex h-11 shrink-0 items-center gap-2.5 rounded-(--r-2) px-3.5 sm:flex-1 sm:shrink"
                 style={{ background: "var(--bg)", border: "1px solid var(--border-2)", color: "var(--fg-3)" }}
               >
                 <SearchIcon />

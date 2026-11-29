@@ -155,7 +155,7 @@ describe("resolveNotificationLink", () => {
 });
 
 describe("nudge and milestone links (API buildActionUrl)", () => {
-  it("an old streak milestone opens the member's home (the legacy-link table answers first)", () => {
+  it("an old streak milestone opens the member's home (streaks live there)", () => {
     expect(resolveNotificationLink("/dashboard/member/streaks", UserRole.USER)).toBe("/dashboard/member");
   });
 
