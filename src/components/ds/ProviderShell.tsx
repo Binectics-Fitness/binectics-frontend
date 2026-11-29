@@ -69,12 +69,10 @@ const LIBRARY_ICON = (
 );
 
 /**
- * Adds the Library item after `afterName` while the runtime flag
- * `exercise_library_page` is on; returns the sections unchanged otherwise
- * (or when `afterName` is not in them).
+ * Adds the Library item after `afterName`; returns the sections
+ * unchanged when `afterName` is not in them.
  */
-export function withLibraryItem(sections: NavSection[], enabled: boolean, href: string, afterName: string): NavSection[] {
-  if (!enabled) return sections;
+export function withLibraryItem(sections: NavSection[], href: string, afterName: string): NavSection[] {
   return sections.map((s) =>
     s.items.some((i) => i.name === afterName)
       ? { ...s, items: s.items.flatMap((i) => (i.name === afterName ? [i, { name: "Library", href, icon: LIBRARY_ICON }] : [i])) }

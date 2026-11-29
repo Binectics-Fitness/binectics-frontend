@@ -5,11 +5,7 @@ import { withLibraryItem, type NavSection } from "@/components/ds/ProviderShell"
 import { gymSidebarFor, gymViewer, GYM_NAV_ACCESS } from "@/lib/gymStaffNav";
 import { normalizeLibrary } from "@/lib/exercises/library";
 
-const state = vi.hoisted(() => ({ on: true, flagsLoading: false, load: "ready" as "ready" | "failed" | "down", fetches: 0 }));
-vi.mock("@/hooks/useFeatureFlags", () => ({
-  useFeatureFlags: () => ({ isEnabled: (k: string) => k === "exercise_library_page" && state.on, isLoading: state.flagsLoading, data: undefined }),
-  useFeatureFlag: (k: string) => k === "exercise_library_page" && state.on,
-}));
+const state = vi.hoisted(() => ({ load: "ready" as "ready" | "failed" | "down", fetches: 0 }));
 
 const row = (id: string, name: string, category: string, equipment: string, extra: object = {}) => ({
   id, name, category, equipment, variants: [], primary_muscles: ["Chest"], steps: ["Step one."], cues: ["Cue one."], ...extra,
@@ -33,8 +29,6 @@ vi.mock("@/components/programs/exerciseLibraryCache", () => ({
 }));
 
 beforeEach(() => {
-  state.on = true;
-  state.flagsLoading = false;
   state.load = "ready";
   state.fetches = 0;
 });
@@ -119,23 +113,15 @@ describe("Library page", () => {
     render(<ExerciseLibraryView audience="trainer" />);
     await screen.findByText("The exercise library is not available right now.");
   });
-
-  it("flag off: a plain note, and the library is never fetched", async () => {
-    state.on = false;
-    render(<ExerciseLibraryView audience="trainer" />);
-    expect(screen.getByText(/not switched on for your account yet/)).toBeTruthy();
-    expect(state.fetches).toBe(0);
-  });
 });
 
 describe("Library nav item", () => {
   const sections: NavSection[] = [{ label: "Practice", items: [{ name: "Programs", href: "/p", icon: null }, { name: "Plans", href: "/x", icon: null }] }];
-  it("is added after Programs only while the flag is on", () => {
-    expect(withLibraryItem(sections, false, "/l", "Programs")).toBe(sections);
-    const on = withLibraryItem(sections, true, "/l", "Programs");
+  it("is added after Programs", () => {
+    const on = withLibraryItem(sections, "/l", "Programs");
     expect(on[0].items.map((i) => i.name)).toEqual(["Programs", "Library", "Plans"]);
     expect(on[0].items[1].href).toBe("/l");
-    expect(withLibraryItem(sections, true, "/l", "Nope")[0].items).toHaveLength(2);
+    expect(withLibraryItem(sections, "/l", "Nope")[0].items).toHaveLength(2);
   });
   it("gym staff keep it: it is read-only reference open to every role", () => {
     expect(GYM_NAV_ACCESS.Library).toBeDefined();

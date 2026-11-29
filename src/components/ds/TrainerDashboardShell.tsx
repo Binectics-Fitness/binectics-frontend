@@ -3,8 +3,6 @@
 import type { ReactNode } from "react";
 import { UserRole } from "@/lib/types";
 import { ProviderShell, SidebarIcon as I, withLibraryItem, withNavBadge, type NavSection } from "./ProviderShell";
-import { useFeatureFlag } from "@/hooks/useFeatureFlags";
-import { LIBRARY_PAGE_FLAG } from "@/lib/exercises/library";
 import { usePendingListingRequestCount } from "@/lib/queries/marketplace";
 import { useCoachingGym } from "@/hooks/useTrainerAccess";
 import { useMessagingUnread } from "@/components/messaging/queries";
@@ -65,7 +63,6 @@ export function TrainerDashboardShell({ activeItem, crumb, actions, children }: 
   const gym = useCoachingGym();
   const unreadMessages = useMessagingUnread();
   const refundsWaiting = useRefundsAttentionCount(!gym);
-  const libraryOn = useFeatureFlag(LIBRARY_PAGE_FLAG);
   const badged = withNavBadge(
     withNavBadge(withNavBadge(SIDEBAR, "Requests", pendingRequests, "warn"), "Inbox", unreadMessages),
     "Refunds",
@@ -79,7 +76,7 @@ export function TrainerDashboardShell({ activeItem, crumb, actions, children }: 
       actions={actions}
       config={{
         role: UserRole.TRAINER,
-        sections: withLibraryItem(sidebarFor(badged, Boolean(gym)), libraryOn, "/dashboard/trainer/library", "Programs"),
+        sections: withLibraryItem(sidebarFor(badged, Boolean(gym)), "/dashboard/trainer/library", "Programs"),
         chipNote: gym ? `Coaching at ${gym.name}` : undefined,
         chipDetail: gym ? gymTrainerNote(gym.name) : undefined,
         identity: "user",
