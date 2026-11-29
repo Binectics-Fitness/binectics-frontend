@@ -15,11 +15,12 @@ import {
   statHours,
   weekOfLabel,
 } from "@/lib/solo/glanceCopy";
-import { barPercent } from "@/lib/solo/glance";
+import { barPercent, defaultFastDay, niceCeil, shortHours, weekTicks } from "@/lib/solo/glance";
 import { SOLO_HREFS } from "@/lib/solo/nav";
 import { LOG_CATEGORY, LOG_ICON } from "@/lib/ui/categories";
 import { categoryTone } from "@/lib/ui/tones";
 import { deviceTimeZone } from "@/lib/solo/time";
+import { Gridlines, Ticks } from "./FastingChartParts";
 import { CardSkeleton } from "./parts";
 import styles from "./fasting.module.css";
 
@@ -36,8 +37,11 @@ export function FastingStatsCard() {
   const [picked, setPicked] = useState<string | null>(null);
 
   const weeks = useMemo(() => [...(stats.data?.weeks ?? [])].sort((a, b) => a.week_start.localeCompare(b.week_start)), [stats.data]);
-  const max = useMemo(() => Math.max(1, ...weeks.map((w) => w.hours)), [weeks]);
-  const selected = weeks.find((w) => w.week_start === picked) ?? weeks[weeks.length - 1];
+  // The scale tops out at the smallest round figure that holds the tallest week.
+  const max = useMemo(() => niceCeil(Math.max(1, ...weeks.map((w) => w.hours))), [weeks]);
+  const selected =
+    weeks.find((w) => w.week_start === picked) ??
+    defaultFastDay(weeks.map((w) => ({ ...w, hours: w.sessions === 0 ? null : w.hours })));
   const all = stats.data?.all_time;
   const empty = !!all && all.sessions === 0;
   const stale = stats.isError && !!stats.data;
@@ -120,28 +124,45 @@ export function FastingStatsCard() {
           <h3 className="text-[14.5px] font-medium" style={{ color: "var(--ink)", marginTop: 24 }}>
             {FAST_STATS_COPY.trendTitle}
           </h3>
-          <div
-            className={`${styles.strip} ${styles.weekStrip} mt-2`}
-            role="group"
-            aria-label={FAST_STATS_COPY.trendLabel}
-            data-testid="fast-stats-weeks"
-          >
-            {weeks.map((w) => (
-              <button
-                key={w.week_start}
-                type="button"
-                className={styles.stripCol}
-                aria-label={`${weekOfLabel(w.week_start)}, ${fastWeekNote(w.sessions, w.hours)}`}
-                aria-pressed={selected?.week_start === w.week_start}
-                onClick={() => setPicked(w.week_start)}
+          <p className={styles.tapHint}>{FAST_STATS_COPY.hint}</p>
+          <div className={styles.chart}>
+            <div className={`${styles.plot} ${styles.plotShort}`}>
+              <Gridlines lines={[{ at: 50, label: String(max / 2) }, { at: 100, label: String(max) }, { at: 0, kind: "base" }]} />
+              <div
+                className={`${styles.cols} ${styles.colsWeeks}`}
+                role="group"
+                aria-label={`${FAST_STATS_COPY.trendLabel}. ${FAST_STATS_COPY.scaleLabel(max)}`}
+                data-testid="fast-stats-weeks"
               >
-                <span
-                  className={`${styles.stripBar} ${selected?.week_start === w.week_start ? styles.stripBarSel : ""}`}
-                  style={{ height: w.sessions === 0 ? 0 : `${barPercent(w.hours, max)}%` }}
-                  aria-hidden="true"
-                />
-              </button>
-            ))}
+                {weeks.map((w) => {
+                  const sel = selected?.week_start === w.week_start;
+                  return (
+                    <button
+                      key={w.week_start}
+                      type="button"
+                      className={`${styles.col} ${sel ? styles.colSel : ""}`}
+                      aria-label={`${weekOfLabel(w.week_start)}, ${fastWeekNote(w.sessions, w.hours)}`}
+                      aria-pressed={sel}
+                      onClick={() => setPicked(w.week_start)}
+                    >
+                      {w.sessions === 0 ? (
+                        <span className={styles.gap} aria-hidden="true" />
+                      ) : (
+                        <>
+                          {sel && (
+                            <span className={styles.val} style={{ bottom: `calc(${barPercent(w.hours, max)}% + 5px)` }} aria-hidden="true" data-testid="fast-stats-val">
+                              {shortHours(w.hours)}
+                            </span>
+                          )}
+                          <span className={styles.bar} style={{ height: `${barPercent(w.hours, max)}%` }} aria-hidden="true" />
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <Ticks ticks={weekTicks(weeks.map((w) => w.week_start))} count={weeks.length} />
           </div>
           {selected && (
             <div className="mt-3 rounded-(--r-2) p-3" style={{ background: "var(--bg-2)" }} role="status" data-testid="fast-stats-week">
@@ -149,7 +170,7 @@ export function FastingStatsCard() {
                 {weekOfLabel(selected.week_start)}
               </p>
               <p className="text-[14px]" style={{ color: "var(--fg-2)" }}>
-                {fastWeekNote(selected.sessions, selected.hours)}
+                {fastWeekNote(selected.sessions, selected.hours ?? 0)}
               </p>
             </div>
           )}

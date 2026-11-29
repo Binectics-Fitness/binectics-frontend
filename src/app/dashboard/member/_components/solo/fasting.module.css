@@ -163,33 +163,106 @@
 .bigNum { font-size: 44px; font-weight: 500; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.05; }
 .bigUnit { font-size: 16px; color: var(--fg-3); margin-left: 4px; }
 
-/* Glance: fasting strip on a band */
-.strip {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: 140px;
-  padding-top: 4px;
+/* Option A, labelled bars (owner, 29 Nov 2026). One chart language for the 7 day, 30 day and
+   12 week charts: bars from zero on a shared scale, hairline gridlines each labelled in text
+   (the line colour is decorative), a value on every bar (the selected one only when the room is
+   short), a dash for a day with no fast, and the SAME selected look everywhere: --fast-bar fill
+   (3.9:1 on --bg) plus a 2px --ink outline, so selection is never colour alone. Sizes that carry
+   text are in rem so the chart follows the member's text size. */
+.chart {
+  container: fchart / inline-size;
+  padding: 1.25rem 0 0 2.25rem;
 }
-.stripCol { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
-.stripBar { width: 100%; background: var(--ink); border-radius: 2px 2px 0 0; }
-/* Seven days: the columns share the whole row with no gap, so each is a 44px-wide touch
-   target even at 390px; the bars are inset inside them to keep their spacing. */
-.strip7 { gap: 0; }
-@media (max-width: 480px) {
-  .strip7, .strip7Labels { margin-left: -10px; margin-right: -10px; }
-}
-.strip7 .stripBar { width: calc(100% - 8px); margin: 0 4px; }
-.stripBarSel { outline: 2px solid var(--ink); outline-offset: 2px; }
-.band {
+.plot { position: relative; height: 150px; }
+.plotShort { height: 120px; }
+.gl {
   position: absolute;
   left: 0;
   right: 0;
-  background: var(--bg-3);
   border-top: 1px solid var(--border-2);
-  border-bottom: 1px solid var(--border-2);
   pointer-events: none;
+}
+.gl b {
+  position: absolute;
+  right: calc(100% + 0.35rem);
+  top: -0.55rem;
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.glBase { border-top-color: var(--fg-3); }
+.glPlan { border-top: 1.5px dashed var(--fg-2); }
+.cols { position: absolute; inset: 0; display: flex; align-items: stretch; }
+.colsGap { gap: 2px; }
+.colsWeeks { gap: 4px; }
+.col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+button.col { cursor: pointer; }
+button.col:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--r-1); }
+.bar { display: block; width: calc(100% - 10px); background: var(--ink); border-radius: 2px 2px 0 0; position: relative; z-index: 1; }
+.cols30 .bar, .colsWeeks .bar { width: 100%; }
+.colSel .bar, .barSel { background: var(--fast-bar); outline: 2px solid var(--ink); outline-offset: 2px; }
+.val {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 0 2px;
+  background: var(--bg);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.colSel .val { color: var(--ink); transform: translate(-50%, -3px); }
+.gap { position: absolute; bottom: 3px; left: 50%; width: min(14px, 60%); transform: translateX(-50%); border-top: 2px solid var(--fg-3); z-index: 1; }
+/* Today with nothing yet: a tinted slot and a baseline dash, never an outlined stub. */
+.slotToday { position: absolute; inset: 0 3px; background: var(--bg-2); border-radius: 3px 3px 0 0; z-index: 0; }
+.labs { display: flex; margin-top: 6px; }
+.labs > span { flex: 1; min-width: 0; text-align: center; line-height: 1.25; }
+.labs b { display: block; font-size: 0.75rem; font-weight: 500; color: var(--ink); }
+.labs .dayDate { display: block; font-size: 0.71875rem; color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.labToday b { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+.dayInit { display: none; }
+.ticks { position: relative; height: 1.5rem; margin-top: 6px; }
+.ticks span {
+  position: absolute;
+  top: 0.3rem;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 0.71875rem;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.ticks span::before { content: ""; position: absolute; left: 50%; top: -0.3rem; height: 0.2rem; border-left: 1px solid var(--fg-3); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 0.78rem; color: var(--fg-2); align-items: center; }
+.legend i { display: inline-block; width: 18px; border-top: 1.5px dashed var(--fg-2); vertical-align: middle; margin-right: 6px; }
+.tapHint { font-size: 0.8125rem; color: var(--fg-2); margin-top: 6px; }
+/* Not enough room for a number over every bar (a narrow card, or larger text): only the selected
+   bar keeps its value, and the day names shorten to their letter. The readout carries the number. */
+@container fchart (max-width: 13.5rem) {
+  .col:not(.colSel) .val { display: none; }
+  .dayFull { display: none; }
+  .dayInit { display: inline; }
+  .labs .dayDate { display: none; }
+}
+@media (max-width: 480px) {
+  .chartBleed { margin-right: -14px; }
 }
 .slider { width: 100%; min-height: 44px; accent-color: var(--ink); }
 
@@ -282,7 +355,7 @@
 .tellBtn:disabled { opacity: 0.6; cursor: default; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero, .hero *, .stripBar, .pill, .card, .endAction { transition: none !important; animation: none !important; }
+  .hero, .hero *, .bar, .pill, .card, .endAction { transition: none !important; animation: none !important; }
 }
 
 /* Overall fasting numbers: four figures and a 12 week strip (reuses .strip).
@@ -293,8 +366,3 @@
 .statGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .statCell { background: var(--bg-2); border-radius: var(--r-2); padding: 12px 10px; min-width: 0; overflow: hidden; }
 @media (min-width: 640px) { .statCell { padding: 12px 14px; } }
-.weekStrip { gap: 2px; border-bottom: 1px solid var(--border-2); }
-.weekStrip .stripCol { background: none; border: 0; padding: 0 2px; cursor: pointer; min-height: 44px; }
-.weekStrip .stripBar { width: 100%; margin: 0; }
-.weekStrip .stripBar.stripBarSel { background: var(--fast-bar); outline: 2px solid var(--ink); outline-offset: 2px; }
-.weekStrip .stripCol:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
