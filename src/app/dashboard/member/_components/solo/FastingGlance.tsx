@@ -16,11 +16,12 @@ import {
   fastingDayNote,
   hoursMinutes,
   loadedAtNote,
-  windowCaption,
+  planLegend,
 } from "@/lib/solo/glanceCopy";
-import { barPercent, bandGeometry, dayKeyOf, fastAverage, fastDays, windowOf, type FastDay } from "@/lib/solo/glance";
+import { barPercent, dayKeyOf, dayTicks, defaultFastDay, fastAverage, fastDays, shortHours, windowOf, type FastDay } from "@/lib/solo/glance";
 import { SOLO_HREFS } from "@/lib/solo/nav";
 import { deviceTimeZone } from "@/lib/solo/time";
+import { Gridlines, Ticks, type GridLine } from "./FastingChartParts";
 import { CardSkeleton, Switch } from "./parts";
 import styles from "./fasting.module.css";
 
@@ -28,11 +29,13 @@ import styles from "./fasting.module.css";
 const SCALE_HOURS = 24;
 
 /**
- * Fasting, a "strip on a band": one column per day (hours from fasts that
- * ENDED that day), on a shared 0 to 24 h scale. A day with no fast is a GAP
- * (nothing drawn, never a zero, never "missed"). The pale band is the member's
- * own window, shown only if they set one and switch it on. Seven days are
- * seven real buttons; thirty days are a strip with a real range slider.
+ * Fasting, labelled bars: one column per day (hours from fasts that ENDED that
+ * day), on a shared 0 to 24 h scale with labelled 12 h and 24 h lines. A day
+ * with no fast is a GAP (a short dash, never a zero, never "missed"). The
+ * dashed line is the member's own plan, a reference and never a target, shown
+ * only if they set one and switch it on. The chart opens on the latest day with
+ * a fast. Seven days are seven real buttons; thirty days are a strip with a
+ * real range slider.
  */
 export function FastingGlance({ window: ownWindow }: { window: FastingWindow | null }) {
   const online = useOnline();
@@ -48,7 +51,13 @@ export function FastingGlance({ window: ownWindow }: { window: FastingWindow | n
   const { average, days } = fastAverage(cells);
   const band = ownWindow && showBand ? { min: ownWindow.min_hours, max: ownWindow.max_hours } : null;
 
-  const selected: FastDay = cells.find((c) => c.day === picked) ?? cells[cells.length - 1];
+  const selected: FastDay = cells.find((c) => c.day === picked) ?? defaultFastDay(cells);
+  const lines: GridLine[] = [
+    { at: 50, label: "12" },
+    { at: 100, label: "24" },
+    ...(band ? [band.min, ...(band.max !== band.min ? [band.max] : [])].map((h): GridLine => ({ at: barPercent(h, SCALE_HOURS), kind: "plan" })) : []),
+    { at: 0, kind: "base" },
+  ];
   const stale = series.isError && !!series.data;
   const empty = !!series.data && series.data.points.length === 0;
 
@@ -116,51 +125,81 @@ export function FastingGlance({ window: ownWindow }: { window: FastingWindow | n
             {average === null ? FASTING_GLANCE_COPY.noFast : fastingAverageSentence(average, days)}
           </p>
 
-          <div className={`${styles.strip} ${span === 7 ? styles.strip7 : ""} mt-3`} role="group" aria-label={span === 7 ? FASTING_GLANCE_COPY.group7Label : FASTING_GLANCE_COPY.strip30Label} data-testid="fasting-strip">
-            {band && (
-              <span
-                className={styles.band}
-                style={{ bottom: `${bandGeometry(band.min, band.max, SCALE_HOURS).bottom}%`, height: `${bandGeometry(band.min, band.max, SCALE_HOURS).height}%` }}
-                data-testid="fasting-band"
-                aria-hidden="true"
-              />
-            )}
-            {cells.map((c) => {
-              const bar = (
-                <span
-                  className={`${styles.stripBar} ${c.day === selected.day ? styles.stripBarSel : ""}`}
-                  style={{ height: c.hours === null ? 0 : `${barPercent(c.hours, SCALE_HOURS)}%` }}
-                  aria-hidden="true"
-                />
-              );
-              return span === 7 ? (
-                <button
-                  key={c.day}
-                  type="button"
-                  className={styles.stripCol}
-                  style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}
-                  aria-label={fastingDayLabel(c.label, c.hours)}
-                  aria-pressed={c.day === selected.day}
-                  onClick={() => setPicked(c.day)}
-                >
-                  {bar}
-                </button>
-              ) : (
-                <span key={c.day} className={styles.stripCol}>
-                  {bar}
-                </span>
-              );
-            })}
-          </div>
           {span === 7 && (
-            <div className={`mt-1 flex ${styles.strip7Labels}`} aria-hidden="true">
-              {cells.map((c) => (
-                <span key={c.day} className="min-w-0 flex-1 text-center text-[11px]" style={{ color: "var(--fg-3)" }}>
-                  {c.initial}
-                </span>
-              ))}
-            </div>
+            <p className={styles.tapHint}>{FASTING_GLANCE_COPY.hint7}</p>
           )}
+          <div className={`${styles.chart} ${span === 7 ? styles.chartBleed : ""}`}>
+            <div className={styles.plot}>
+              <Gridlines lines={lines} />
+              <div
+                className={`${styles.cols} ${span === 30 ? `${styles.colsGap} ${styles.cols30}` : ""}`}
+                role="group"
+                aria-label={`${span === 7 ? FASTING_GLANCE_COPY.group7Label : FASTING_GLANCE_COPY.strip30Label}. ${FASTING_GLANCE_COPY.scaleDay}`}
+                data-testid="fasting-strip"
+              >
+                {cells.map((c) => {
+                  const sel = c.day === selected.day;
+                  const inner = (
+                    <>
+                      {c.hours === null && c.isToday && <span className={styles.slotToday} aria-hidden="true" data-testid="fasting-today-slot" />}
+                      {c.hours === null ? (
+                        <span className={styles.gap} aria-hidden="true" />
+                      ) : (
+                        <>
+                          {span === 7 && (
+                            <span className={styles.val} style={{ bottom: `calc(${barPercent(c.hours, SCALE_HOURS)}% + 5px)` }} aria-hidden="true" data-testid="fasting-val">
+                              {shortHours(c.hours)}
+                            </span>
+                          )}
+                          <span className={styles.bar} style={{ height: `${barPercent(c.hours, SCALE_HOURS)}%` }} aria-hidden="true" />
+                        </>
+                      )}
+                    </>
+                  );
+                  return span === 7 ? (
+                    <button
+                      key={c.day}
+                      type="button"
+                      className={`${styles.col} ${sel ? styles.colSel : ""}`}
+                      aria-label={fastingDayLabel(c.longLabel, c.hours, c.isToday)}
+                      aria-pressed={sel}
+                      onClick={() => setPicked(c.day)}
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <span key={c.day} className={`${styles.col} ${sel ? styles.colSel : ""}`}>
+                      {inner}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+            {span === 7 ? (
+              <div className={styles.labs} aria-hidden="true" data-testid="fasting-labels">
+                {cells.map((c) => (
+                  <span key={c.day} className={c.isToday ? styles.labToday : ""}>
+                    <b>
+                      <span className={styles.dayFull}>{c.name}</span>
+                      <span className={styles.dayInit}>{c.initial}</span>
+                    </b>
+                    <em className={styles.dayDate}>{c.dateNum}</em>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <Ticks ticks={dayTicks(cells)} count={cells.length} />
+            )}
+          </div>
+          <div className={styles.legend}>
+            {band && (
+              <span data-testid="fasting-plan-legend">
+                <i aria-hidden="true" />
+                {planLegend(band.min, band.max)}
+              </span>
+            )}
+            <span aria-hidden="true">Scale: hours, 0 to 24</span>
+          </div>
           {span === 30 && (
             <div className="mt-2">
               <label htmlFor="inspect-day" className="mt-3 block text-[13px]" style={{ color: "var(--fg-2)" }}>
@@ -175,37 +214,36 @@ export function FastingGlance({ window: ownWindow }: { window: FastingWindow | n
                 step={1}
                 value={Math.max(0, cells.findIndex((c) => c.day === selected.day))}
                 onChange={(e) => setPicked(cells[Number(e.target.value)]?.day ?? null)}
-                aria-valuetext={fastingDayLabel(selected.label, selected.hours)}
+                aria-valuetext={fastingDayLabel(selected.longLabel, selected.hours, selected.isToday)}
               />
             </div>
           )}
 
           <div className="mt-3 rounded-(--r-2) p-3" style={{ background: "var(--bg-2)" }} data-testid="fasting-day" role="status">
             <p className="text-[14.5px] font-medium" style={{ color: "var(--ink)" }}>
-              {selected.label}
+              {selected.longLabel}
             </p>
             <p className="text-[14px]" style={{ color: "var(--fg-2)" }}>
-              {selected.hours === null ? FASTING_GLANCE_COPY.noFast : hoursMinutes(selected.hours)}
+              {selected.hours === null ? (selected.isToday ? FASTING_GLANCE_COPY.noFastYet : FASTING_GLANCE_COPY.noFast) : hoursMinutes(selected.hours)}
             </p>
-            <p className="text-[13px]" style={{ color: "var(--fg-3)" }}>
-              {fastingDayNote({ hours: selected.hours, count: selected.count, band })}
+            <p className="text-[13px]" style={{ color: "var(--fg-2)" }}>
+              {selected.isToday && selected.hours === null
+                ? FASTING_GLANCE_COPY.countedLine
+                : fastingDayNote({ hours: selected.hours, count: selected.count, band })}
             </p>
           </div>
 
-          <p className="mt-2 text-[13px]" style={{ color: "var(--fg-3)" }}>
-            {FASTING_GLANCE_COPY.gapLine} {FASTING_GLANCE_COPY.countedNote}
+          <p className="mt-2 text-[13px]" style={{ color: "var(--fg-2)" }}>
+            {FASTING_GLANCE_COPY.gapLine}
           </p>
           {ownWindow && (
             <>
-              <p className="mt-1 text-[13px]" style={{ color: "var(--fg-3)" }}>
-                {windowCaption(ownWindow.min_hours, ownWindow.max_hours)}
-              </p>
               <div className="mt-2 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[14px]" style={{ color: "var(--ink)" }}>
                     {FASTING_GLANCE_COPY.windowSwitch}
                   </p>
-                  <p className="text-[12.5px]" style={{ color: "var(--fg-3)" }}>
+                  <p className="text-[12.5px]" style={{ color: "var(--fg-2)" }}>
                     {FASTING_GLANCE_COPY.windowSwitchNote}
                   </p>
                 </div>

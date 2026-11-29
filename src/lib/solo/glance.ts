@@ -66,6 +66,12 @@ export const windowOf = (today: string, n: number): { from: string; to: string }
 export interface FastDay {
   day: string;
   label: string;
+  /** "Saturday 28 Nov", or "Today, 29 Nov" for today. */
+  longLabel: string;
+  /** "Mon" (or "Today") and the date number, as printed under the bar. */
+  name: string;
+  dateNum: number;
+  isToday: boolean;
   initial: string;
   /** Hours fasted on the day (fasts that ENDED that day, added up); null = nothing recorded (a gap). */
   hours: number | null;
@@ -79,8 +85,67 @@ export function fastDays(points: SeriesPoint[], today: string, span: number): Fa
   return lastDays(today, span).map((day) => {
     const p = byDay.get(day);
     const has = !!p && Number.isFinite(p.value) && p.value > 0;
-    return { day, label: dayLabel(day), initial: dayInitial(day), hours: has ? p.value : null, count: has ? p.n : 0 };
+    const isToday = day === today;
+    const d = dateOfDay(day);
+    return {
+      day,
+      label: dayLabel(day),
+      longLabel: isToday ? `Today, ${d.getDate()} ${MONTHS[d.getMonth()]}` : longDayLabel(day),
+      name: isToday ? "Today" : DAY_NAMES[d.getDay()],
+      dateNum: d.getDate(),
+      isToday,
+      initial: dayInitial(day),
+      hours: has ? p.value : null,
+      count: has ? p.n : 0,
+    };
   });
+}
+
+/** The day a chart opens on: the latest day that has a fast (not an empty today), else the last day. */
+export function defaultFastDay<T extends { hours: number | null }>(cells: T[]): T {
+  for (let i = cells.length - 1; i >= 0; i--) if (cells[i].hours !== null) return cells[i];
+  return cells[cells.length - 1];
+}
+
+/** "14.5", "17": the short form printed on a bar. One decimal at most, no trailing ".0". */
+export const shortHours = (h: number): string => String(Number(h.toFixed(1)));
+
+/** The top of a weekly-hours scale: the smallest round figure that holds the tallest week. */
+export function niceCeil(max: number): number {
+  for (const n of [10, 20, 25, 50, 100, 150, 168]) if (max <= n) return n;
+  return Math.ceil(max / 50) * 50;
+}
+
+export interface Tick {
+  index: number;
+  label: string;
+}
+
+/** Date ticks for the 30 day strip: each Monday ("2 Nov" first, then just the date) and "Today". */
+export function dayTicks(cells: { day: string }[]): Tick[] {
+  const last = cells.length - 1;
+  const out: Tick[] = [];
+  cells.forEach((c, i) => {
+    if (i >= last - 1) return;
+    const d = dateOfDay(c.day);
+    if (d.getDay() !== 1) return;
+    out.push({ index: i, label: out.length === 0 ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : String(d.getDate()) });
+  });
+  if (last >= 0) out.push({ index: last, label: "Today" });
+  return out;
+}
+
+/** Ticks for the 12 week strip: the first week of each month, and "This week". */
+export function weekTicks(weekStarts: string[]): Tick[] {
+  const last = weekStarts.length - 1;
+  const out: Tick[] = [];
+  weekStarts.forEach((w, i) => {
+    if (i >= last - 1) return;
+    const d = dateOfDay(w);
+    if (i === 0 || d.getDate() <= 7) out.push({ index: i, label: `${d.getDate()} ${MONTHS[d.getMonth()]}` });
+  });
+  if (last >= 0) out.push({ index: last, label: "This week" });
+  return out;
 }
 
 /** The mean over the days that have a fast. Days without one are not in it. */

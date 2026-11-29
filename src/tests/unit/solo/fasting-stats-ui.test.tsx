@@ -65,8 +65,10 @@ describe("fasting stats card", () => {
     const strip = await screen.findByTestId("fast-stats-weeks");
     const cols = within(strip).getAllByRole("button");
     expect(cols).toHaveLength(12);
-    expect((cols[0].firstElementChild as HTMLElement).style.height).toBe("0px");
-    expect((cols[11].firstElementChild as HTMLElement).style.height).toBe("100%");
+    // An empty week is a dash, not a bar; the scale tops out at 50 h (a round figure above 33.5).
+    expect(cols[0].querySelector('[class*="bar"]')).toBeNull();
+    expect(cols[0].querySelector('[class*="gap"]')).not.toBeNull();
+    expect((cols[11].querySelector('[class*="bar"]') as HTMLElement).style.height).toBe("67%");
     expect(screen.getByTestId("fast-stats-week")).toHaveTextContent("2 fasts ended, 33.5 h");
     fireEvent.click(cols[5]);
     expect(screen.getByTestId("fast-stats-week")).toHaveTextContent("1 fast ended, 16 h");
@@ -120,10 +122,10 @@ describe("fasting stats colour (option A: paper card, colour only on the tile an
 
   it("no fast colour anywhere in the card except the tile; the CSS gives only the selected bar --fast-bar", () => {
     const css = readFileSync(resolve(__dirname, "../../../app/dashboard/member/_components/solo/fasting.module.css"), "utf8");
-    const own = css.slice(css.indexOf("/* Overall fasting numbers")).replace(/\/\*[\s\S]*?\*\//g, "");
+    const own = css.slice(css.indexOf("/* Option A, labelled bars"), css.indexOf(".slider {")).replace(/\/\*[\s\S]*?\*\//g, "");
     const uses = own.split("\n").filter((l) => /--fast|--trainer/.test(l));
     expect(uses).toHaveLength(1);
-    expect(uses[0]).toMatch(/stripBarSel[^}]*--fast-bar/);
+    expect(uses[0]).toMatch(/colSel \.bar[^}]*--fast-bar[^}]*outline: 2px solid var\(--ink\)/);
   });
 
   it("the card markup has no fast token outside the IconTile", async () => {
@@ -142,12 +144,39 @@ describe("fasting stats colour (option A: paper card, colour only on the tile an
     renderCard();
     const cols = within(await screen.findByTestId("fast-stats-weeks")).getAllByRole("button");
     expect(cols[11]).toHaveAttribute("aria-pressed", "true");
-    expect(cols[11].firstElementChild?.className).toMatch(/stripBarSel/);
-    expect(cols[5].firstElementChild?.className).not.toMatch(/stripBarSel/);
+    expect(cols[11].className).toMatch(/colSel/);
+    expect(cols[5].className).not.toMatch(/colSel/);
     fireEvent.click(cols[5]);
     expect(cols[5]).toHaveAttribute("aria-pressed", "true");
-    expect(cols[5].firstElementChild?.className).toMatch(/stripBarSel/);
-    expect(cols[11].firstElementChild?.className).not.toMatch(/stripBarSel/);
+    expect(cols[5].className).toMatch(/colSel/);
+    expect(cols[11].className).not.toMatch(/colSel/);
+  });
+
+  it("labelled bars: hint, scale in the group label, labelled lines hidden from AT, value on the selected week only, date ticks", async () => {
+    fasting.stats.mockResolvedValue(ok(POPULATED));
+    renderCard();
+    const strip = await screen.findByTestId("fast-stats-weeks");
+    expect(screen.getByText("Tap a week to read it.")).toBeInTheDocument();
+    expect(strip).toHaveAttribute("aria-label", "Hours fasted each week, last 12 weeks. Hours per week, 0 to 50");
+    const lines = screen.getByTestId("chart-gridlines");
+    expect(lines).toHaveAttribute("aria-hidden", "true");
+    expect(lines).toHaveTextContent("2550");
+    const vals = screen.getAllByTestId("fast-stats-val");
+    expect(vals).toHaveLength(1);
+    expect(vals[0]).toHaveTextContent("33.5");
+    expect(vals[0]).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(within(strip).getAllByRole("button")[5]);
+    expect(screen.getByTestId("fast-stats-val")).toHaveTextContent("16");
+    expect(screen.getByTestId("chart-ticks")).toHaveTextContent("This week");
+  });
+
+  it("opens on the latest week WITH a fast, not an empty newest week", async () => {
+    const weeks = WEEKS.map((w, i) => (i === 11 ? week(w.week_start, 0, 0) : i === 9 ? week(w.week_start, 1, 20) : w));
+    fasting.stats.mockResolvedValue(ok({ ...POPULATED, weeks }));
+    renderCard();
+    const cols = within(await screen.findByTestId("fast-stats-weeks")).getAllByRole("button");
+    expect(cols[9]).toHaveAttribute("aria-pressed", "true");
+    expect(cols[11]).toHaveAttribute("aria-pressed", "false");
   });
 });
 

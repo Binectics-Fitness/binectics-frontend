@@ -113,6 +113,10 @@ export const FASTING_GLANCE_COPY = {
   gapNote: "A rest day, or nothing recorded.",
   gapLine: "A day with no fast is just a gap. Nothing is marked and nothing is counted against you.",
   countedNote: "Each fast is counted on the day it ended. A fast still running is added when it ends.",
+  countedLine: "A fast is counted on the day it ends.",
+  hint7: "Tap a day to read it.",
+  scaleDay: "Hours, 0 to 24",
+  noFastYet: "No fast yet",
   windowSwitch: "Show my window",
   windowSwitchNote: "Only if you set one.",
   listLink: "See every fast as a list",
@@ -135,8 +139,9 @@ export const onDays = (days: number): string => `on ${days} ${plural(days, 'day'
 /** "Average 17.4 h on 5 days" (also the card's screen-reader sentence). */
 export const fastingAverageSentence = (avg: number, days: number): string => `Average ${avg.toFixed(1)} h ${onDays(days)}`;
 
-export const windowCaption = (min: number, max: number): string =>
-  `The pale band is your own window, ${plainNumber(min)} to ${plainNumber(max)} hours.`;
+/** "Your plan, 16 h" or "Your plan, 16 to 20 h": a reference line, never a target. */
+export const planLegend = (min: number, max: number): string =>
+  min === max ? `Your plan, ${plainNumber(min)} h` : `Your plan, ${plainNumber(min)} to ${plainNumber(max)} h`;
 export const windowCardCaption = (min: number, max: number): string =>
   `Pale band: your window, ${plainNumber(min)} to ${plainNumber(max)} h`;
 
@@ -149,8 +154,9 @@ export function fastingDayNote(opts: { hours: number | null; count: number; band
   return opts.count > 1 ? `${opts.count} fasts ended that day.` : "One fast that day.";
 }
 
-export const fastingDayLabel = (date: string, hours: number | null): string =>
-  `${date}, ${hours === null ? 'no fast' : hoursMinutes(hours)}`;
+/** "Saturday 28 Nov, 18 h 00 min"; today with nothing yet: "Today, 29 Nov, no fast yet". */
+export const fastingDayLabel = (date: string, hours: number | null, isToday = false): string =>
+  `${date}, ${hours === null ? (isToday ? "no fast yet" : "no fast") : hoursMinutes(hours)}`;
 
 // ─── Fasting: overall numbers (api #405) ────────────────────────────────────
 
@@ -163,7 +169,9 @@ export const FAST_STATS_COPY = {
   average: "Average fast",
   longest: "Longest fast",
   trendLabel: "Hours fasted each week, last 12 weeks",
+  scaleLabel: (top: number): string => `Hours per week, 0 to ${top}`,
   trendTitle: "Last 12 weeks",
+  hint: "Tap a week to read it.",
   trendNote: "Fasts are counted in the week they ended. A week with no fast is just empty.",
   completedNote: "Completed counts fasts that ended as completed. Fasts you ended early or edited still count in the hours and the average.",
   emptyTitle: "No fasts yet",

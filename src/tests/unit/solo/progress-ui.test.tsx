@@ -287,7 +287,7 @@ describe("fasting: strip on a band", () => {
     expect(await screen.findByTestId("fasting-average")).toHaveTextContent(`Average ${((16.25 + 13.5 + 17) / 3).toFixed(1)} h on 3 days`);
     const strip = screen.getByTestId("fasting-strip");
     expect(within(strip).getAllByRole("button")).toHaveLength(7);
-    expect(within(strip).getAllByRole("button", { name: /no fast$/ })).toHaveLength(4);
+    expect(within(strip).getAllByRole("button", { name: /no fast( yet)?$/ })).toHaveLength(4);
     await userEvent.click(within(strip).getByRole("button", { name: /16 h 15 min$/ }));
     expect(screen.getByTestId("fasting-day")).toHaveTextContent("16 h 15 min");
     expect(screen.getByTestId("fasting-day")).toHaveTextContent("One fast that day.");
@@ -312,11 +312,12 @@ describe("fasting: strip on a band", () => {
     expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/15 h 00 min$/));
   });
 
-  it("the pale band is the member's own window, only if one is set and switched on", async () => {
+  it("the plan line is the member's own window, only if one is set and switched on", async () => {
     withFasts();
     renderUi(<ProgressContent />);
     await screen.findByTestId("fasting-average");
-    expect(screen.queryByTestId("fasting-band")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("fasting-plan-legend")).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-kind="plan"]')).toHaveLength(0);
     expect(screen.queryByRole("switch", { name: "Show my window" })).not.toBeInTheDocument();
   });
 
@@ -324,15 +325,86 @@ describe("fasting: strip on a band", () => {
     withFasts();
     targetsApi.get.mockResolvedValue(ok({ ...NO_TARGETS, fasting_window: { min_hours: 16, max_hours: 20, days_per_week: 5 } }));
     renderUi(<ProgressContent />);
-    expect(await screen.findByTestId("fasting-band")).toBeInTheDocument();
-    expect(screen.getByText("The pale band is your own window, 16 to 20 hours.")).toBeInTheDocument();
+    expect(await screen.findByTestId("fasting-plan-legend")).toHaveTextContent("Your plan, 16 to 20 h");
+    expect(document.querySelectorAll('[data-kind="plan"]')).toHaveLength(2);
     const strip = screen.getByTestId("fasting-strip");
     await userEvent.click(within(strip).getByRole("button", { name: /16 h 15 min$/ }));
     expect(screen.getByTestId("fasting-day")).toHaveTextContent("Inside your window.");
     await userEvent.click(within(strip).getByRole("button", { name: /13 h 30 min$/ }));
     expect(screen.getByTestId("fasting-day")).toHaveTextContent("Outside your window, which is fine.");
     await userEvent.click(screen.getByRole("switch", { name: "Show my window" }));
-    expect(screen.queryByTestId("fasting-band")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("fasting-plan-legend")).not.toBeInTheDocument();
+    expect(document.querySelectorAll('[data-kind="plan"]')).toHaveLength(0);
+  });
+
+  it("opens on the latest day with a fast (not an empty today) with the selected look and a hint", async () => {
+    withFasts();
+    renderUi(<ProgressContent />);
+    await screen.findByTestId("fasting-average");
+    const strip = screen.getByTestId("fasting-strip");
+    const pressed = within(strip).getAllByRole("button", { pressed: true });
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]).toHaveAttribute("aria-label", expect.stringMatching(/16 h 15 min$/)); // day(1): the newest fast; today is empty
+    expect(pressed[0].className).toMatch(/colSel/);
+    expect(screen.getByTestId("fasting-day")).toHaveTextContent("16 h 15 min");
+    expect(screen.getByText("Tap a day to read it.")).toBeInTheDocument();
+    expect(strip).toHaveAttribute("aria-label", expect.stringMatching(/Hours, 0 to 24$/));
+  });
+
+  it("a value on every bar, labelled 12 and 24 lines, hidden from assistive tech", async () => {
+    withFasts();
+    renderUi(<ProgressContent />);
+    await screen.findByTestId("fasting-average");
+    const vals = screen.getAllByTestId("fasting-val");
+    expect(vals.map((v) => v.textContent)).toEqual(["17", "13.5", "16.3"]);
+    expect(vals).toHaveLength(3);
+    for (const v of vals) expect(v).toHaveAttribute("aria-hidden", "true");
+    const lines = screen.getByTestId("chart-gridlines");
+    expect(lines).toHaveAttribute("aria-hidden", "true");
+    expect(lines).toHaveTextContent("1224");
+  });
+
+  it("today with no fast: a tinted slot (no bar), 'Today' under it, a day name + date under the rest, aria says so", async () => {
+    withFasts();
+    renderUi(<ProgressContent />);
+    await screen.findByTestId("fasting-average");
+    expect(screen.getAllByTestId("fasting-today-slot")).toHaveLength(1);
+    const strip = screen.getByTestId("fasting-strip");
+    const todayBtn = within(strip).getAllByRole("button").at(-1)!;
+    expect(todayBtn).toHaveAttribute("aria-label", expect.stringMatching(/^Today, \d{1,2} [A-Z][a-z]{2}, no fast yet$/));
+    expect(todayBtn.querySelector('[class*="bar"]')).toBeNull();
+    const labs = screen.getByTestId("fasting-labels");
+    expect(labs).toHaveAttribute("aria-hidden", "true");
+    expect(labs.children).toHaveLength(7);
+    expect(labs.lastElementChild).toHaveTextContent(/^Today[SMTWF]\d{1,2}$/);
+    expect(labs.firstElementChild?.textContent).toMatch(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)M?T?W?F?S?\d{1,2}$/);
+    await userEvent.click(todayBtn);
+    expect(screen.getByTestId("fasting-day")).toHaveTextContent("No fast yet");
+    expect(screen.getByTestId("fasting-day")).toHaveTextContent("A fast is counted on the day it ends.");
+    expect(todayBtn).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("day buttons read with the long day name: 'Saturday 28 Nov, 18 h 00 min' style", async () => {
+    withFasts();
+    renderUi(<ProgressContent />);
+    await screen.findByTestId("fasting-average");
+    const strip = screen.getByTestId("fasting-strip");
+    expect(within(strip).getByRole("button", { name: /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) \d{1,2} [A-Z][a-z]{2}, 16 h 15 min$/ })).toBeInTheDocument();
+  });
+
+  it("thirty days: opens on the latest day with a fast, same selected look, hairline scale, today slot", async () => {
+    withFasts();
+    renderUi(<ProgressContent />);
+    await screen.findByTestId("fasting-average");
+    await userEvent.click(screen.getByRole("button", { name: "30 days" }));
+    const slider = await screen.findByRole("slider", { name: "Move to inspect a day" });
+    expect(slider).toHaveValue("28"); // day(1), the newest fast; today (index 29) is empty
+    expect(screen.getByTestId("fasting-day")).toHaveTextContent("16 h 15 min");
+    const strip = screen.getByTestId("fasting-strip");
+    expect(strip.querySelectorAll('[class*="colSel"]')).toHaveLength(1);
+    expect(screen.queryAllByTestId("fasting-val")).toHaveLength(0);
+    expect(screen.getByTestId("chart-ticks")).toHaveTextContent("Today");
+    expect(screen.getAllByTestId("fasting-today-slot")).toHaveLength(1);
   });
 
   it("a failed read says so with Try again", async () => {

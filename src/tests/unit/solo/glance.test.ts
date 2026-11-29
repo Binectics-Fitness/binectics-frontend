@@ -10,6 +10,11 @@ import {
   dayLabel,
   fastAverage,
   fastDays,
+  defaultFastDay,
+  niceCeil,
+  shortHours,
+  dayTicks,
+  weekTicks,
   lastDays,
   latestWeighIns,
   railPosition,
@@ -126,5 +131,36 @@ describe("weights and steppers", () => {
     expect(roundHalf(68.75)).toBe(69);
     expect(clampTo(5, 30, 250)).toBe(30);
     expect(clampTo(300, 30, 250)).toBe(250);
+  });
+});
+
+describe("fasting chart helpers", () => {
+  const today = "2026-11-29";
+  const pts = [pt("2026-11-23", 14.5), pt("2026-11-25", 17), pt("2026-11-26", 16), pt("2026-11-27", 15), pt("2026-11-28", 18)];
+  it("the sample week: today is empty, so the default is Saturday, and today reads 'no fast yet'", () => {
+    const cells = fastDays(pts, today, 7);
+    expect(defaultFastDay(cells).day).toBe("2026-11-28");
+    expect(cells.at(-1)).toMatchObject({ isToday: true, name: "Today", hours: null, longLabel: "Today, 29 Nov" });
+    expect(cells[0]).toMatchObject({ name: "Mon", dateNum: 23, longLabel: "Monday 23 Nov" });
+    expect(cells[5].longLabel).toBe("Saturday 28 Nov");
+  });
+  it("falls back to the last day when nothing has a fast; today wins when it has one", () => {
+    expect(defaultFastDay(fastDays([], today, 7)).day).toBe(today);
+    expect(defaultFastDay(fastDays([...pts, pt(today, 12)], today, 7)).day).toBe(today);
+  });
+  it("short hours: one decimal at most, no trailing .0", () => {
+    expect([14.5, 17, 16.04, 80.5].map(shortHours)).toEqual(["14.5", "17", "16", "80.5"]);
+  });
+  it("niceCeil gives a round top for the weekly scale", () => {
+    expect([0, 9, 33.5, 80.5, 120, 168, 200].map(niceCeil)).toEqual([10, 10, 50, 100, 150, 168, 200]);
+  });
+  it("30 day ticks: each Monday (first with its month) and Today", () => {
+    const ticks = dayTicks(fastDays([], today, 30));
+    expect(ticks.map((t) => t.label)).toEqual(["2 Nov", "9", "16", "23", "Today"]);
+    expect(ticks.at(-1)?.index).toBe(29);
+  });
+  it("12 week ticks: first week of each month and This week", () => {
+    const starts = Array.from({ length: 12 }, (_, i) => addDaysTo("2026-09-07", 7 * i));
+    expect(weekTicks(starts).map((t) => t.label)).toEqual(["7 Sep", "5 Oct", "2 Nov", "This week"]);
   });
 });
