@@ -24,6 +24,8 @@ vi.mock("@/hooks/useExerciseArt", () => ({
   useExerciseArt: () => ({ has: (id: string) => id === "goblet-squat", rendered: () => null, pending: state.pending }),
 }));
 
+vi.mock("@/hooks/useFeatureFlags", () => ({ useFeatureFlag: () => false }));
+
 beforeEach(() => {
   state.pending = true;
   state.available = true;

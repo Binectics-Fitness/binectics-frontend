@@ -21,6 +21,7 @@ export interface MemberNavLinkV2 {
 
 export const MEMBER_ME_HREF = "/dashboard/member/me";
 export const MEMBER_TRAIN_HREF = "/dashboard/member/workouts";
+export const MEMBER_LIBRARY_HREF = "/dashboard/member/library";
 
 /** The bar, left to right. The centre action (Log or Check in) is drawn beside it. */
 export const MEMBER_NAV_V2: readonly MemberNavLinkV2[] = [
@@ -31,12 +32,13 @@ export const MEMBER_NAV_V2: readonly MemberNavLinkV2[] = [
   { key: "me", label: "Me", href: MEMBER_ME_HREF },
 ];
 
-/** Train's sections: the plan, the starter program, meal plans and sessions (bookings). */
+/** Train's sections: the plan, the starter program, meal plans, sessions (bookings) and the read-only exercise Library. */
 export const TRAIN_SEGMENTS: readonly { key: string; label: string; href: string; matches: readonly string[] }[] = [
   { key: "plan", label: "Plan", href: MEMBER_TRAIN_HREF, matches: ["/dashboard/member/workouts"] },
   { key: "starter", label: "Starter", href: "/dashboard/member/starter", matches: ["/dashboard/member/starter"] },
   { key: "meals", label: "Meal plans", href: "/dashboard/member/meal-plans", matches: ["/dashboard/member/meal-plans"] },
   { key: "sessions", label: "Sessions", href: "/dashboard/bookings", matches: ["/dashboard/bookings", "/dashboard/sessions"] },
+  { key: "library", label: "Library", href: MEMBER_LIBRARY_HREF, matches: [MEMBER_LIBRARY_HREF] },
 ];
 
 const LOG_PATHS = [

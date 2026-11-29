@@ -28,6 +28,8 @@ vi.mock("@/components/programs/exerciseLibraryCache", () => ({
   },
 }));
 
+vi.mock("@/hooks/useFeatureFlags", () => ({ useFeatureFlag: () => false }));
+
 beforeEach(() => {
   state.load = "ready";
   state.fetches = 0;
@@ -81,6 +83,36 @@ describe("Library page", () => {
     const detail = await screen.findByTestId("library-detail");
     expect(within(detail).getByText("Step one.")).toBeTruthy();
     expect(within(detail).getByText(/Members and clients do not see this written text yet/)).toBeTruthy();
+    // The note must not promise an action this page does not have.
+    expect(within(detail).queryByText(/add this exercise to a workout/i)).toBeNull();
+    expect(within(detail).getByText(/program builder's exercise picker/)).toBeTruthy();
+  });
+
+  it("has an Illustrated only filter that keeps the art-tagged rows and clears with the rest", async () => {
+    render(<ExerciseLibraryView audience="trainer" />);
+    await screen.findByText("Goblet Squat");
+    const pill = screen.getByRole("button", { name: "Illustrated only" });
+    expect(pill.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(pill);
+    expect(pill.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("1 of 4")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Open Goblet Squat" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Open Treadmill" })).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Clear filters" })[0]);
+    expect(screen.getByText("4 of 4")).toBeTruthy();
+    expect(pill.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("shows a skeleton, not a spinner, while the list loads", () => {
+    render(<ExerciseLibraryView audience="trainer" />);
+    expect(screen.getByTestId("library-skeleton")).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Loading the exercise library" })).toBeTruthy();
+  });
+
+  it("states that the art is demo art in every audience", async () => {
+    render(<ExerciseLibraryView audience="gym" />);
+    await screen.findByText("Goblet Squat");
+    expect(screen.getByText(/Illustrated demo art, not professionally reviewed/)).toBeTruthy();
   });
 
   it("an approved exercise carries no withheld note; a text-less one says so", async () => {

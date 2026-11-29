@@ -55,7 +55,7 @@ describe("member shell", () => {
     state.path = "/dashboard/bookings";
     mount();
     const train = screen.getByRole("navigation", { name: "Train" });
-    expect(within(train).getAllByRole("link").map((a) => a.textContent)).toEqual(["Plan", "Starter", "Meal plans", "Sessions"]);
+    expect(within(train).getAllByRole("link").map((a) => a.textContent)).toEqual(["Plan", "Starter", "Meal plans", "Sessions", "Library"]);
     expect(within(train).getByRole("link", { name: "Sessions" }).getAttribute("aria-current")).toBe("page");
   });
 
@@ -81,6 +81,7 @@ describe("member shell", () => {
     ["/dashboard/saved-providers", "Me"],
     ["/dashboard/member/workouts", "Train"],
     ["/dashboard/member/meal-plans", "Train"],
+    ["/dashboard/member/library", "Train"],
     ["/dashboard/member/activity", "Progress"],
     ["/dashboard/member/fasting", "Today"],
   ])("%s highlights %s", (path, label) => {

@@ -6,6 +6,8 @@
  * The art is illustrated demo art.
  */
 
+import { memberTextApproved } from "@/lib/exercises/memberText";
+
 /** Program block exercises are capped at 80 characters, workout plans at 200. */
 export const PROGRAM_EXERCISE_NAME_MAX = 80;
 export const WORKOUT_EXERCISE_NAME_MAX = 200;
@@ -220,5 +222,21 @@ export function libraryErrorMessage(res: { code?: string }): string | null {
 /** Shown with every Library listing: no claim of review or certification. */
 export const LIBRARY_NOTE = "General guidance, not medical advice.";
 
+/** Shown with the Library's art: the figures are demo art, not reviewed by a professional. */
+export const LIBRARY_ART_NOTE = "Illustrated demo art, not professionally reviewed.";
+
+/**
+ * What a member may see of the library: only exercises on the approved list
+ * (the API's `member_text_approved`, else the bundled copy; an unknown id is
+ * withheld). Applied before anything else in the member Library, so a withheld
+ * exercise is in no list, search, count or detail. Fails closed.
+ */
+export function memberVisible(exercises: readonly LibraryExercise[]): LibraryExercise[] {
+  return exercises.filter((e) => memberTextApproved(e.id, e.memberTextApproved));
+}
+
 /** Shown in the detail of an exercise whose text is not yet approved for members. */
 export const WITHHELD_NOTE = "Members and clients do not see this written text yet.";
+
+/** Follows WITHHELD_NOTE for providers: true of the builder's exercise picker, which lists every exercise. */
+export const WITHHELD_PROVIDER_HINT = "It is still in the program builder's exercise picker; add your own notes for your clients.";

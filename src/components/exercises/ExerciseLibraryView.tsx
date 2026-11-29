@@ -8,23 +8,33 @@ import { hasBuiltinIllustration } from "@/lib/exercises/builtinArt";
 import { ExerciseGuide } from "@/components/exercises/ExerciseGuide";
 import { ExerciseThumb } from "@/components/programs/ExercisePicker";
 import { loadLibrary, type LibraryState } from "@/components/programs/exerciseLibraryCache";
-import { memberTextApproved } from "@/lib/exercises/memberText";
-import { AsyncSpinner, Drawer, EmptySlate, Eyebrow, FilterPill, PageHeader } from "@/components/ds";
+import { WITHHELD_TEXT_LINE, memberTextApproved } from "@/lib/exercises/memberText";
+import { memberMaySeeGuidance } from "@/lib/exercises/clientGuides";
+import { useFeatureFlag } from "@/hooks/useFeatureFlags";
+import { track } from "@/lib/analytics/track";
+import { Drawer, EmptySlate, Eyebrow, FilterPill, PageHeader } from "@/components/ds";
 import {
   ALL,
+  LIBRARY_ART_NOTE,
   LIBRARY_NOTE,
+  MEMBER_GUIDANCE_FLAG,
   WITHHELD_NOTE,
+  WITHHELD_PROVIDER_HINT,
   distinctMuscles,
   distinctValues,
   equipmentLabel,
   filterLibrary,
   hasGuidance,
+  memberVisible,
   type ArtTag,
   type LibraryExercise,
 } from "@/lib/exercises/library";
 
-/** Who is looking. A gym owner reads; nobody authors from this page. */
-export type LibraryAudience = "trainer" | "dietitian" | "gym";
+/**
+ * Who is looking. Nobody authors from this page. A member sees only the
+ * exercises whose written text is approved for members, and no provider notes.
+ */
+export type LibraryAudience = "trainer" | "dietitian" | "gym" | "member";
 
 /** The honest tag: art exists in this app's shipped set, or it does not. */
 export function artTag(e: Pick<LibraryExercise, "id">, has: (id: string) => boolean = hasBuiltinIllustration): ArtTag {
@@ -102,13 +112,39 @@ function Rail({ label, values, current, onPick, count, format }: {
   );
 }
 
+/** Rows shaped like the list while it loads (board B4); no spinner. */
+export function LibrarySkeleton() {
+  return (
+    <div role="status" aria-label="Loading the exercise library" data-testid="library-skeleton" className="flex flex-col gap-3">
+      <div className="h-11 rounded-(--r-2)" style={{ background: "var(--bg-3)" }} />
+      <ul className="overflow-hidden rounded-(--r-3) motion-safe:animate-pulse" style={{ background: "var(--bg)", border: "1px solid var(--border)" }} aria-hidden="true">
+        {Array.from({ length: 7 }, (_, i) => (
+          <li key={i} className="flex items-center gap-3 px-3 py-2.5 sm:gap-4" style={{ borderBottom: "1px solid var(--border)" }}>
+            <span className="h-14 w-14 shrink-0 rounded-(--r-2)" style={{ background: "var(--bg-3)" }} />
+            <span className="flex min-w-0 flex-1 flex-col gap-2">
+              <span className="h-3.5 w-2/5 rounded-(--r-1)" style={{ background: "var(--bg-3)" }} />
+              <span className="h-3 w-1/4 rounded-(--r-1)" style={{ background: "var(--bg-2)" }} />
+            </span>
+            <span className="h-5 w-16 rounded-(--r-1)" style={{ background: "var(--bg-2)" }} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Detail({ e, audience, art }: { e: LibraryExercise; audience: LibraryAudience; art: ExerciseArt }) {
-  const withheld = !memberTextApproved(e.id, e.memberTextApproved) && hasGuidance(e);
+  const guidanceOn = useFeatureFlag(MEMBER_GUIDANCE_FLAG);
+  const member = audience === "member";
+  // A member reads the written text only where the approved list AND the
+  // guidance switch allow it (the same rule as a client's plan). Providers read all of it.
+  const textShown = member ? memberMaySeeGuidance(e.id, guidanceOn, e.memberTextApproved) : true;
+  const withheld = !member && !memberTextApproved(e.id, e.memberTextApproved) && hasGuidance(e);
   return (
     <div className="flex flex-col gap-4 px-6 py-5" data-testid="library-detail">
       <div className="flex items-center gap-2">
         <RowTag id={e.id} art={art} />
-        <span className="font-mono text-[11px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
+        <span className="text-[12px] tabular-nums" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
       </div>
       {art.has(e.id) ? (
         <div className="flex justify-center rounded-(--r-2) p-3" style={{ background: "var(--bg)", border: "1px solid var(--border)" }}>
@@ -119,7 +155,9 @@ function Detail({ e, audience, art }: { e: LibraryExercise; audience: LibraryAud
           No illustration for this exercise yet. The written steps below are all there is for now.
         </p>
       )}
-      {hasGuidance(e) ? (
+      {!textShown ? (
+        <p className="text-[13px]" style={{ color: "var(--fg-3)" }}>{WITHHELD_TEXT_LINE} {LIBRARY_NOTE}</p>
+      ) : hasGuidance(e) ? (
         <ExerciseGuide guide={e} />
       ) : (
         <p className="text-[13px]" style={{ color: "var(--fg-3)" }}>No written steps for this exercise yet. {LIBRARY_NOTE}</p>
@@ -127,7 +165,7 @@ function Detail({ e, audience, art }: { e: LibraryExercise; audience: LibraryAud
       {withheld && (
         <p className="rounded-(--r-2) px-3 py-2.5 text-[12.5px]" style={{ background: "var(--bg-2)", border: "1px solid var(--border)", color: "var(--fg-2)" }} role="note">
           {WITHHELD_NOTE}
-          {audience === "gym" ? "" : " You can still add this exercise to a workout; add your own notes for your clients."}
+          {audience === "gym" ? "" : ` ${WITHHELD_PROVIDER_HINT}`}
         </p>
       )}
     </div>
@@ -140,7 +178,9 @@ function Detail({ e, audience, art }: { e: LibraryExercise; audience: LibraryAud
  * with a detail panel for the steps and cues. Reference only: adding an
  * exercise to a program happens in the builder's picker.
  *
- * Providers see all the written text, with a note where members do not.
+ * Providers see all the written text, with a note where members do not. A
+ * member (audience "member") sees only the approved exercises: the others are
+ * dropped before the list, the search, the counts and the detail are built.
  */
 export default function ExerciseLibraryView({ audience }: { audience: LibraryAudience }) {
   const art = useExerciseArt();
@@ -149,6 +189,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
   const [category, setCategory] = useState(ALL);
   const [equipment, setEquipment] = useState(ALL);
   const [muscle, setMuscle] = useState(ALL);
+  const [illustratedOnly, setIllustratedOnly] = useState(false);
   const [view, setView] = useState<"list" | "grid">("list");
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -167,33 +208,50 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
     void loadLibrary().then(setState);
   }, []);
 
-  const exercises = useMemo(() => (state.status === "ready" ? state.library.exercises : []), [state]);
+  const member = audience === "member";
+  const exercises = useMemo(() => {
+    if (state.status !== "ready") return [];
+    return member ? memberVisible(state.library.exercises) : state.library.exercises;
+  }, [state, member]);
   const categories = useMemo(() => distinctValues(exercises, "category"), [exercises]);
   const equipments = useMemo(() => distinctValues(exercises, "equipment"), [exercises]);
   const muscles = useMemo(() => distinctMuscles(exercises), [exercises]);
-  const results = useMemo(
-    () => filterLibrary(exercises, { query, category, equipment, muscle }),
-    [exercises, query, category, equipment, muscle],
-  );
+  const hasArt = art.has;
+  const results = useMemo(() => {
+    const found = filterLibrary(exercises, { query, category, equipment, muscle });
+    return illustratedOnly ? found.filter((e) => hasArt(e.id)) : found;
+  }, [exercises, query, category, equipment, muscle, illustratedOnly, hasArt]);
   const open = exercises.find((e) => e.id === openId) ?? null;
-  const filtered = query.trim() !== "" || category !== ALL || equipment !== ALL || muscle !== ALL;
+  const filtered = query.trim() !== "" || category !== ALL || equipment !== ALL || muscle !== ALL || illustratedOnly;
   const clear = () => {
     setQuery("");
     setCategory(ALL);
     setEquipment(ALL);
     setMuscle(ALL);
+    setIllustratedOnly(false);
   };
 
+  // Closed values only: who is looking and the library's own exercise id. Consent-gated inside track().
+  const ready = state.status === "ready" && state.library.available;
+  useEffect(() => {
+    if (ready) track("library_opened", { audience });
+  }, [ready, audience]);
+  const openExercise = (id: string) => {
+    setOpenId(id);
+    track("library_exercise_viewed", { audience, exercise: id });
+  };
+
+  const count = state.status === "ready" && state.library.available ? `${exercises.length} exercises. ` : "";
   const subtitle =
     audience === "gym"
-      ? `Read-only reference for your team. ${LIBRARY_NOTE}`
-      : `${state.status === "ready" && state.library.available ? `${exercises.length} exercises. ` : ""}${LIBRARY_NOTE}`;
+      ? `Read-only reference for your team. ${LIBRARY_ART_NOTE} ${LIBRARY_NOTE}`
+      : `${count}${LIBRARY_ART_NOTE} ${LIBRARY_NOTE}`;
 
   return (
     <>
       <PageHeader title="Library" subtitle={subtitle} />
 
-      {state.status === "loading" && <AsyncSpinner label="Loading the exercise library" />}
+      {state.status === "loading" && <LibrarySkeleton />}
       {state.status === "failed" && (
         <EmptySlate
           message="The exercise library did not load."
@@ -206,7 +264,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
         />
       )}
       {state.status === "ready" && !state.library.available && (
-        <EmptySlate message="The exercise library is not available right now." hint="Custom exercises still work in the builder." />
+        <EmptySlate message="The exercise library is not available right now." hint={member ? "Try again later." : "Custom exercises still work in the builder."} />
       )}
 
       {state.status === "ready" && state.library.available && (
@@ -236,8 +294,8 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                   style={{ color: "var(--ink)" }}
                 />
               </label>
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1 basis-40 sm:w-56 sm:flex-none sm:basis-auto">
                   <SearchableSelect
                     value={muscle}
                     onChange={setMuscle}
@@ -245,6 +303,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                     placeholder="Any muscle"
                   />
                 </div>
+                <FilterPill label="Illustrated only" active={illustratedOnly} onClick={() => setIllustratedOnly((v) => !v)} />
                 <div className="flex shrink-0 gap-1" role="group" aria-label="Layout">
                   <FilterPill label="List" active={view === "list"} onClick={() => setView("list")} />
                   <FilterPill label="Grid" active={view === "grid"} onClick={() => setView("grid")} />
@@ -280,14 +339,14 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                   <li key={e.id} style={{ borderBottom: "1px solid var(--border)" }}>
                     <button
                       type="button"
-                      onClick={() => setOpenId(e.id)}
+                      onClick={() => openExercise(e.id)}
                       aria-label={`Open ${e.name}`}
                       className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-bg-2 focus-visible:-outline-offset-2! sm:gap-4"
                     >
                       <Thumb id={e.id} size={56} art={art} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14px] font-medium" style={{ color: "var(--ink)" }}>{e.name}</span>
-                        <span className="block font-mono text-[11px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
+                        <span className="block text-[12px] tabular-nums" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
                       </span>
                       <RowTag id={e.id} art={art} />
                     </button>
@@ -300,14 +359,14 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                   <li key={e.id}>
                     <button
                       type="button"
-                      onClick={() => setOpenId(e.id)}
+                      onClick={() => openExercise(e.id)}
                       aria-label={`Open ${e.name}`}
                       className="flex h-full w-full flex-col gap-2 rounded-(--r-3) p-3 text-left hover:bg-bg-2"
                       style={{ background: "var(--bg)", border: "1px solid var(--border)" }}
                     >
                       <Thumb id={e.id} size={96} art={art} />
                       <span className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>{e.name}</span>
-                      <span className="font-mono text-[10.5px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
+                      <span className="text-[11.5px] tabular-nums" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
                       <span className="mt-auto"><RowTag id={e.id} art={art} /></span>
                     </button>
                   </li>
