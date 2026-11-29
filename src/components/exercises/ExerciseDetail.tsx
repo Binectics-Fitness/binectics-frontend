@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Dumbbell } from "lucide-react";
 import { DSCard, EmptySlate, Eyebrow, PageHeader } from "@/components/ds";
-import ExerciseIllustration, { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import ExerciseIllustration from "@/components/ExerciseIllustration";
+import { useExerciseArt } from "@/hooks/useExerciseArt";
 import {
   EXERCISE_GUIDANCE_DISCLAIMER,
   getExerciseInfo,
@@ -78,6 +79,7 @@ interface ExerciseDetailProps {
  */
 export function ExerciseDetail({ mediaId, session, index = null, back }: ExerciseDetailProps) {
   const info = getExerciseInfo(mediaId);
+  const art = useExerciseArt();
   const { data } = useActiveStarter(!!session);
   const plan = resolveExercisePlanContext(data?.tasks, mediaId, session, index);
   const backLink = exerciseBackLink(session, back);
@@ -127,7 +129,7 @@ export function ExerciseDetail({ mediaId, session, index = null, back }: Exercis
     );
   }
 
-  const hasArt = hasExerciseIllustration(mediaId);
+  const hasArt = art.has(mediaId);
   // Variation links keep the way back but drop the row: the variation is not that row.
   const variationHref = (id: string) =>
     exerciseDetailHref(id, {
@@ -143,13 +145,10 @@ export function ExerciseDetail({ mediaId, session, index = null, back }: Exercis
         <div
           data-testid="exercise-detail-art"
           className="flex items-center justify-center overflow-hidden rounded-(--r-3) p-4"
-          style={{ background: "var(--bg-2)", border: "1px solid var(--border)", minHeight: 180 }}
+          style={{ background: "var(--bg)", border: "1px solid var(--border)", minHeight: 180 }}
         >
           {hasArt ? (
-            <ExerciseIllustration
-              mediaId={mediaId}
-              className="block aspect-square h-auto w-full max-w-[320px] object-contain"
-            />
+            <ExerciseIllustration mediaId={mediaId} name={info.name} size="detail" className="max-w-[320px]" />
           ) : (
             <div role="img" aria-label="No illustration for this exercise yet" className="flex flex-col items-center gap-2 py-6">
               <Dumbbell size={32} strokeWidth={1.5} aria-hidden="true" style={{ color: "var(--fg-4)" }} />

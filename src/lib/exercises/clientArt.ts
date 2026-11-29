@@ -1,4 +1,4 @@
-import { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import { hasBuiltinIllustration } from "@/lib/exercises/builtinArt";
 
 /** Library fields a provider-assigned exercise may carry. */
 export interface LibraryRef {
@@ -18,8 +18,11 @@ export const DEMO_ART_NOTE = "Illustrated demo";
  * a stored variant shows its exercise's default art). No art (not bundled,
  * unknown or later withdrawn, or a custom exercise) gives null and the caller
  * shows the plain text row.
+ *
+ * `has` says whether an id has art; the default is the built-in set, callers
+ * with rendered figures pass `useExerciseArt().has`.
  */
-export function resolveClientArt(ref: LibraryRef): string | null {
+export function resolveClientArt(ref: LibraryRef, has: (id: string) => boolean = hasBuiltinIllustration): string | null {
   const keys: string[] = [];
   if (ref.mediaId) keys.push(ref.mediaId);
   if (ref.libraryExerciseId) {
@@ -27,9 +30,9 @@ export function resolveClientArt(ref: LibraryRef): string | null {
     keys.push(ref.libraryExerciseId);
   }
   for (const k of keys) {
-    if (hasExerciseIllustration(k)) return k;
+    if (has(k)) return k;
     const base = k.split("--")[0];
-    if (base && hasExerciseIllustration(base)) return base;
+    if (base && has(base)) return base;
   }
   return null;
 }

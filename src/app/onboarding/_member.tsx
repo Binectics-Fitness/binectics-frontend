@@ -6,6 +6,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { Tone } from "@/lib/ui/tones";
 import { isStartPath, onlySoloTools, saveSoloTools, saveStartPath, type SoloTool, type StartPath } from "@/lib/solo/startChoice";
 import type { StepProps } from "./_components";
+import { ExerciseFigurePicker } from "@/components/ExerciseFigurePicker";
+import { useFigureChoice } from "@/hooks/useExerciseArt";
+import { DEFAULT_FIGURE, parseFigure, type ExerciseFigure } from "@/lib/exerciseFigure";
 
 /**
  * The member track, as the mobile app has it since 20 Nov 2026
@@ -16,6 +19,9 @@ import type { StepProps } from "./_components";
  *      an invite. Nothing preselected.
  *   2. Only for "on my own": "What would you like to use?", optional, with
  *      Skip.
+ *   3. "Choose your figure" (FIGURE-CHOICE-SPEC.md), last, on every path, only
+ *      while the figure picker is on (rendered_figures and
+ *      exercise_figure_choice). A gym's member skips it. Skip saves nothing.
  *
  * Nothing about the member is asked up front. Goal, city and date of birth
  * are asked where they are used (the goal in the Starter picker and Explore,
@@ -66,6 +72,16 @@ export const MEMBER_PATH = "startPath";
 export const MEMBER_TOOLS = "soloTools";
 
 export const MEMBER_STEP_COUNT = 2;
+/** The figure step is the third step; it exists only while the picker flags are on. */
+export const MEMBER_FIGURE_STEP = 3;
+export const MEMBER_FIGURE = "exerciseFigure";
+export const FIGURE_TITLE = "Choose your figure";
+export const FIGURE_SUB = "Shown in your exercise guides.";
+
+/** The figure picked on the figure step; the default (Figure A, Deep) is preselected so Continue is one tap. */
+export function pickedFigure(data: Record<string, unknown>): ExerciseFigure {
+  return parseFigure(data[MEMBER_FIGURE]) ?? DEFAULT_FIGURE;
+}
 
 export function pickedPath(data: Record<string, unknown>): StartPath | null {
   return isStartPath(data[MEMBER_PATH]) ? (data[MEMBER_PATH] as StartPath) : null;
@@ -80,16 +96,31 @@ export function pickedTools(data: Record<string, unknown>): SoloTool[] {
  * this one (a page open on the old track's step 3 or 4 when the new code
  * loaded) shows the last step instead of an empty stage.
  */
-export function clampMemberStep(step: number): number {
-  return Math.max(0, Math.min(step, MEMBER_STEP_COUNT));
+export function clampMemberStep(step: number, figureStep = false): number {
+  return Math.max(0, Math.min(step, figureStep ? MEMBER_FIGURE_STEP : MEMBER_STEP_COUNT));
 }
 
-/** Continue on this step finishes onboarding: step 1 for every path but "on my own", and step 2. */
-export function memberFinishesAt(step: number, data: Record<string, unknown>): boolean {
-  if (step >= MEMBER_STEP_COUNT) return true;
-  if (step !== 1) return false;
-  const path = pickedPath(data);
-  return path !== null && path !== "own";
+/**
+ * The step Continue goes to, or null when it finishes onboarding. Step 1 goes
+ * to the tools only for "on my own"; the figure step, when there is one, comes
+ * last on every path.
+ */
+export function nextMemberStep(step: number, data: Record<string, unknown>, figureStep = false): number | null {
+  if (step >= MEMBER_FIGURE_STEP) return null;
+  if (step === 1 && pickedPath(data) === "own") return 2;
+  if (step >= 1) return figureStep ? MEMBER_FIGURE_STEP : null;
+  return null;
+}
+
+/** Where Back goes from a step (the tools step only exists on "on my own"). */
+export function previousMemberStep(step: number, data: Record<string, unknown>): number {
+  if (step === MEMBER_FIGURE_STEP) return pickedPath(data) === "own" ? 2 : 1;
+  return Math.max(0, step - 1);
+}
+
+/** Continue on this step finishes onboarding: the last step of the picked path. */
+export function memberFinishesAt(step: number, data: Record<string, unknown>, figureStep = false): boolean {
+  return nextMemberStep(step, data, figureStep) === null;
 }
 
 /** Step 1 cannot go on until a path is picked. */
@@ -99,6 +130,7 @@ export function memberCanContinue(step: number, data: Record<string, unknown>): 
 
 export function memberContinueLabel(step: number, data: Record<string, unknown>): string {
   if (step === 1) return pickedPath(data) ? CONTINUE : CHOOSE_TO_CONTINUE;
+  if (step >= MEMBER_FIGURE_STEP) return CONTINUE;
   const n = pickedTools(data).length;
   return n > 0 ? continueWith(n) : CONTINUE_WITHOUT;
 }
@@ -259,4 +291,32 @@ export function MemberToolsStep({ data, setField }: StepProps) {
   );
 }
 
+/**
+ * "Choose your figure": two figure cards (the live preview) and a row of skin
+ * tones. No step counter (the two counted steps do not change). Renders nothing
+ * until the figure directory is loaded; the page only reaches this step while
+ * the picker is on.
+ */
+export function MemberFigureStep({ data, setField }: StepProps) {
+  const choice = useFigureChoice();
+  return (
+    <>
+      <div>
+        <h1 style={{ fontSize: 36, letterSpacing: "-0.025em", fontWeight: 500, color: "var(--ink)" }}>{FIGURE_TITLE}</h1>
+        <p style={{ fontSize: "15.5px", color: "var(--fg-2)", marginTop: 12, lineHeight: 1.55 }}>{FIGURE_SUB}</p>
+      </div>
+      {choice.available && choice.index && choice.baseUrl ? (
+        <ExerciseFigurePicker
+          value={pickedFigure(data)}
+          onChange={(next) => setField(MEMBER_FIGURE, next)}
+          baseUrl={choice.baseUrl}
+          index={choice.index}
+        />
+      ) : null}
+    </>
+  );
+}
+
 export const MEMBER_STEPS = [MemberStartStep, MemberToolsStep];
+/** The screens by step number, the figure step included (the page reaches it only while the picker is on). */
+export const MEMBER_STEP_SCREENS = [MemberStartStep, MemberToolsStep, MemberFigureStep];

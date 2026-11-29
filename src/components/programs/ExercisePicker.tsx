@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import SearchableSelect from "@/components/SearchableSelect";
-import ExerciseIllustration, { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import ExerciseIllustration from "@/components/ExerciseIllustration";
+import { useExerciseArt } from "@/hooks/useExerciseArt";
 import { ExerciseGuide } from "@/components/exercises/ExerciseGuide";
 import {
   ALL,
@@ -36,17 +37,14 @@ function DemoTag() {
 }
 
 /** A small still (end pose) thumbnail; an empty tile when there is no art. */
-export function ExerciseThumb({ mediaId, size = 48 }: { mediaId?: string; size?: number }) {
-  const has = hasExerciseIllustration(mediaId);
+export function ExerciseThumb({ mediaId, size = 48, name }: { mediaId?: string; size?: number; name?: string }) {
+  // The still the member sees first (the rendered figure's thumbnail, the built-in end pose); never animated.
   return (
     <div
       className="shrink-0 flex items-center justify-center overflow-hidden rounded-(--r-2)"
       style={{ width: size, height: size, background: "var(--bg)", border: "1px solid var(--border)" }}
     >
-      {has && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/exercises/${mediaId}-end.svg`} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
-      )}
+      {mediaId && <ExerciseIllustration mediaId={mediaId} name={name} size={size <= 64 ? "thumb" : "card"} fitParent />}
     </div>
   );
 }
@@ -73,6 +71,7 @@ export default function ExercisePicker({
   const [category, setCategory] = useState(ALL);
   const [equipment, setEquipment] = useState(ALL);
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const art = useExerciseArt();
 
   const categories = useMemo(() => distinctValues(exercises, "category"), [exercises]);
   const equipments = useMemo(() => distinctValues(exercises, "equipment"), [exercises]);
@@ -140,7 +139,7 @@ export default function ExercisePicker({
           </li>
         )}
         {results.map((e) => {
-          const hasArt = hasExerciseIllustration(e.id);
+          const hasArt = art.has(e.id);
           const hasText = hasGuidance(e);
           const open = previewId === e.id;
           const panelId = `exercise-panel-${e.id}`;
@@ -148,7 +147,7 @@ export default function ExercisePicker({
           <li key={e.id} className="px-3 py-2.5" style={{ borderBottom: "1px solid var(--border)" }}>
             {/* Phones: the name block takes the first line, the actions wrap under it. */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <ExerciseThumb mediaId={e.id} />
+              <ExerciseThumb mediaId={e.id} name={e.name} />
               <div className="min-w-0 flex-1 basis-[calc(100%-4rem)] sm:basis-0">
                 <div className="text-[13px] font-medium break-words" style={{ color: "var(--ink)" }}>{e.name}</div>
                 <div className="font-mono text-[10.5px] break-words" style={{ color: "var(--fg-3)" }}>
@@ -186,7 +185,7 @@ export default function ExercisePicker({
               <div id={panelId} className="mt-3 flex flex-col gap-3">
                 {hasArt && (
                   <div className="flex justify-center">
-                    <ExerciseIllustration mediaId={e.id} className="w-full max-w-[280px] rounded-(--r-2)" />
+                    <ExerciseIllustration mediaId={e.id} name={e.name} size="detail" className="max-w-[280px] rounded-(--r-2)" />
                   </div>
                 )}
                 <ExerciseGuide guide={e} />

@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import Link from "next/link";
-import ExerciseIllustration, { hasExerciseIllustration } from "@/components/ExerciseIllustration";
+import ExerciseIllustration from "@/components/ExerciseIllustration";
+import { useExerciseArt } from "@/hooks/useExerciseArt";
 import { exerciseDose, isTimedExercise, restLine, type SetEntry } from "@/lib/starter/model";
 import type { StarterExercise } from "@/lib/starter/types";
 import { bundledTextApproved } from "@/lib/exercises/memberText";
@@ -69,6 +70,7 @@ export function ExerciseCard({
   sessionId,
 }: ExerciseCardProps) {
   const session = useSessionIdFromPath(sessionId);
+  const art = useExerciseArt();
   const hasGuide = !!e.mediaId && !!getExerciseInfo(e.mediaId);
   // Written text of a withheld exercise is hidden from members; the picture, name and dose stay.
   const showCues = !e.mediaId || bundledTextApproved(e.mediaId);
@@ -124,12 +126,12 @@ export function ExerciseCard({
             </Link>
           )}
         </div>
-        {hasExerciseIllustration(e.mediaId) && (
+        {art.has(e.mediaId) && (
           <div
             className="shrink-0 overflow-hidden rounded-(--r-2)"
             style={{ width: 96, height: 96, background: "var(--bg-2)", border: "1px solid var(--border)" }}
           >
-            <ExerciseIllustration mediaId={e.mediaId} className="block h-full w-full object-contain" />
+            <ExerciseIllustration mediaId={e.mediaId} name={e.name} size="card" fitParent />
           </div>
         )}
       </div>
