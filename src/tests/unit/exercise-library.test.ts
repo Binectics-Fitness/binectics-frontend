@@ -119,9 +119,9 @@ describe("approved member text (the API's member_text_approved)", () => {
     expect(raw({}).memberTextApproved).toBeUndefined();
   });
   it("withheld text never reaches a member, switch on or off, even for a Starter exercise", () => {
-    expect(memberMaySeeGuidance("dumbbell-romanian-deadlift", true, false)).toBe(false);
-    expect(memberMaySeeGuidance("dumbbell-romanian-deadlift", false, false)).toBe(false);
-    expect(memberMaySeeGuidance("dumbbell-romanian-deadlift", true)).toBe(false);
+    expect(memberMaySeeGuidance("kettlebell-swing", true, false)).toBe(false);
+    expect(memberMaySeeGuidance("kettlebell-swing", false, false)).toBe(false);
+    expect(memberMaySeeGuidance("kettlebell-swing", true)).toBe(false);
   });
   it("approved text still follows the master switch", () => {
     expect(memberMaySeeGuidance("pull-up", false, true)).toBe(false);
