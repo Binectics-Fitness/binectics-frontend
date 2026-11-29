@@ -180,7 +180,7 @@ function RunningFastCard({
       ) : (
         <>
           <p
-            className="font-mono text-[56px] font-medium leading-none sm:text-[88px]"
+            className="text-[56px] font-medium leading-none tabular-nums sm:text-[88px]"
             style={{ letterSpacing: "-0.045em" }}
             role="timer"
             aria-label={`${spokenDuration(elapsed)} fasted`}

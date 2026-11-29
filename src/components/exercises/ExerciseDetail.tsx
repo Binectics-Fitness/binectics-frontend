@@ -168,7 +168,7 @@ export function ExerciseDetail({ mediaId, session, index = null, back }: Exercis
       {dose && (
         <DSCard className="mt-5 p-4">
           <Eyebrow>Your plan</Eyebrow>
-          <p className="mt-1 font-mono text-[22px]" style={{ color: "var(--ink)" }} data-testid="exercise-detail-dose">
+          <p className="mt-1 text-[22px] font-medium tabular-nums" style={{ color: "var(--ink)" }} data-testid="exercise-detail-dose">
             {dose}
           </p>
           {rest && (
