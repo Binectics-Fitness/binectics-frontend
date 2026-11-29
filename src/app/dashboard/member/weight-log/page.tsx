@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { MemberDashboardShell } from "@/components/ds/MemberDashboardShell";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOnline } from "@/hooks/useOnline";
+import { toast } from "@/components/Toast";
 import { AsyncSpinner, DSCard, DSStatCard, EmptySlate, Eyebrow, ListRow, PageHeader } from "@/components/ds";
 import { progressService } from "@/lib/api/progress";
 import type { ClientProfile, WeightLog } from "@/lib/api/progress";
@@ -11,7 +13,12 @@ import { useClientNow } from "@/lib/ui/useClientNow";
 import { recentWeights, signedKg, weightChange30d } from "../_lib/logStats";
 import { LOG_LIMIT, logDate } from "../_lib/logFormat";
 import { LogDetailDrawer } from "../_components/LogDetailDrawer";
+import { LogLoadError } from "../_components/LogLoadError";
+import { OFFLINE_SAVE, friendlyLoadError } from "../_lib/logLoad";
 import { useRowEnter } from "@/lib/ui/listMotion";
+
+/** A weight a health app brought in; the API refuses to delete these. */
+const isImported = (l: WeightLog) => !!l.source && l.source !== "manual";
 
 export default function WeightLogPage() {
   const { user } = useAuth();
@@ -28,17 +35,31 @@ export default function WeightLogPage() {
   const [logWeight, setLogWeight] = useState("");
   const [logSaving, setLogSaving] = useState(false);
   const [logError, setLogError] = useState<string | null>(null);
+  const online = useOnline();
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const onLogToday = async () => {
-    if (!profile || logSaving) return;
+    if (logSaving) return;
     const weight = Number(logWeight);
     if (!Number.isFinite(weight) || weight <= 0 || weight > 500) {
       setLogError("Enter a weight in kg (e.g. 73.4).");
       return;
     }
+    // Offline: say so and keep what was typed; nothing is sent.
+    if (!online) {
+      setLogError(OFFLINE_SAVE);
+      return;
+    }
     setLogSaving(true);
     setLogError(null);
-    const res = await progressService.createWeightLog(profile._id, {
+    // The list may have failed to load, so the profile may not be known yet.
+    const myProfile = profile ?? (await ensureProfile());
+    if (!myProfile) {
+      setLogSaving(false);
+      setLogError("Could not reach Binectics. What you typed is still here. Try again.");
+      return;
+    }
+    const res = await progressService.createWeightLog(myProfile._id, {
       weight_kg: weight,
       recorded_at: new Date().toISOString(),
     });
@@ -61,52 +82,73 @@ export default function WeightLogPage() {
       setLogWeight("");
       setLogOpen(false);
     } else {
-      setLogError(res.message || "Could not save the log. Please try again.");
+      setLogError(friendlyLoadError(res.message, "Could not save the log. Please try again."));
     }
   };
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        // Prefer an existing profile (e.g. trainer-created); otherwise
-        // get-or-create the SELF profile so first-time members can track
-        // without anyone having to add them as a client first.
-        const profileRes = await progressService.getMyOwnProfiles();
-        if (!profileRes.success) {
-          throw new Error(profileRes.message || "Couldn't load your weight log. Please try again.");
-        }
-        let myProfile =
-          profileRes.data?.length
-            ? profileRes.data[0]
-            : null;
-        if (!myProfile) {
-          const created = await progressService.getOrCreateMyProfile();
-          if (created.success && created.data) myProfile = created.data;
-        }
-        if (!myProfile) {
-          setError("Could not set up your progress profile. Please try again.");
-          setLoading(false);
-          return;
-        }
-        setProfile(myProfile);
-
-        // apiClient reports failures as success:false rather than throwing.
-        const logsRes = await progressService.getWeightLogs(myProfile._id, LOG_LIMIT);
-        if (!logsRes.success) {
-          throw new Error(logsRes.message || "Couldn't load your weight log. Please try again.");
-        }
-        setLoadedLogs(logsRes.data ?? []);
-        setError(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load weight log");
-        setLoadedLogs(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void load();
+  /** Own profile: the existing one, else get-or-create the SELF profile. */
+  const ensureProfile = useCallback(async (): Promise<ClientProfile | null> => {
+    const profileRes = await progressService.getMyOwnProfiles();
+    if (!profileRes.success) throw new Error(profileRes.message || "Couldn't load your weight log. Please try again.");
+    let mine = profileRes.data?.length ? profileRes.data[0] : null;
+    if (!mine) {
+      const created = await progressService.getOrCreateMyProfile();
+      if (created.success && created.data) mine = created.data;
+    }
+    if (mine) setProfile(mine);
+    return mine;
   }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const myProfile = await ensureProfile();
+      if (!myProfile) {
+        setError("Could not set up your progress profile. Please try again.");
+        return;
+      }
+      // apiClient reports failures as success:false rather than throwing.
+      const logsRes = await progressService.getWeightLogs(myProfile._id, LOG_LIMIT);
+      if (!logsRes.success) {
+        throw new Error(logsRes.message || "Couldn't load your weight log. Please try again.");
+      }
+      setLoadedLogs(logsRes.data ?? []);
+      setError(null);
+    } catch (err) {
+      setError(friendlyLoadError(err instanceof Error ? err.message : null, "Couldn't load your weight log. Please try again."));
+      setLoadedLogs(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [ensureProfile]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial read
+    void load();
+  }, [load]);
+
+  // A failed read must not outlive the outage: when the browser comes back
+  // online, read again once.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current && error) void load();
+    wasOnline.current = online;
+  }, [online, error, load]);
+
+  const onDelete = async (log: WeightLog) => {
+    setDeleteError(null);
+    const res = await progressService.deleteWeightLog(log._id);
+    // 404: already gone (another device); the list should agree.
+    if (res.success || res.status === 404) {
+      setLoadedLogs((prev) => (prev ? prev.filter((l) => l._id !== log._id) : prev));
+      setOpenId(null);
+      void queryClient.invalidateQueries({ queryKey: ["progress", "weightLogs"] });
+      void queryClient.invalidateQueries({ queryKey: ["own-records", "history"] });
+      toast.success("Deleted.");
+    } else {
+      setDeleteError(friendlyLoadError(res.message, "Could not delete this entry. Try again."));
+    }
+  };
 
   // "Logged by" only carries information when a PROVIDER logged an entry
   // for the member (trainers/dietitians can). When every entry is the
@@ -175,7 +217,7 @@ export default function WeightLogPage() {
       ) : (
         <button
           onClick={() => setLogOpen(true)}
-          disabled={!profile || loading}
+          disabled={loading}
           style={{
             background: "var(--ink)",
             color: "var(--bg)",
@@ -184,8 +226,8 @@ export default function WeightLogPage() {
             border: 0,
             fontSize: 13,
             fontWeight: 500,
-            cursor: !profile || loading ? "not-allowed" : "pointer",
-            opacity: !profile || loading ? 0.5 : 1,
+            cursor: loading ? "not-allowed" : "pointer",
+            opacity: loading ? 0.5 : 1,
           }}
         >
           + Log today
@@ -203,19 +245,7 @@ export default function WeightLogPage() {
       />
 
       {error && (
-        <div
-          style={{
-            background: "var(--danger-soft)",
-            border: "1px solid oklch(0.92 0.05 25)",
-            borderRadius: 10,
-            padding: 14,
-            color: "var(--danger-ink)",
-            fontSize: 13,
-            marginBottom: 14,
-          }}
-        >
-          {error}
-        </div>
+        <LogLoadError title="We could not load your weight log" message={error} onRetry={() => void load()} busy={loading} />
       )}
 
       {/* Stat pair. The change is neutral in tone: down is not "good" for
@@ -323,8 +353,18 @@ export default function WeightLogPage() {
 
       <LogDetailDrawer
         open={opened !== null}
-        onClose={() => setOpenId(null)}
+        onClose={() => {
+          setOpenId(null);
+          setDeleteError(null);
+        }}
         title={opened ? `${opened.weight_kg.toFixed(1)} kg` : "Weight log"}
+        onDelete={opened ? () => onDelete(opened) : undefined}
+        deleteTitle="Delete this weight entry?"
+        deleteBody="It is removed from your weight log and your history. This cannot be undone."
+        deleteError={deleteError}
+        deleteBlockedNote={
+          opened && isImported(opened) ? "This weight came from a connected health app. Delete it there and it goes from here on the next sync." : null
+        }
         fields={
           opened
             ? [

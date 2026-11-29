@@ -319,11 +319,13 @@ export function JournalPage() {
         </div>
       )}
 
-      {failed ? (
+      {/* The composer stays when the read failed: a note can still be written and kept as a draft. */}
+      {failed && (
         <LoadError title="We could not load your notes" onRetry={() => void notes.refetch()} testId="journal-error" />
-      ) : (
+      )}
+      {now && <Composer writtenToday={writtenToday} now={now} />}
+      {failed ? null : (
         <>
-          {now && <Composer writtenToday={writtenToday} now={now} />}
           {notes.isLoading || !now ? (
             <SkeletonRows count={2} height={88} label="Loading your notes" />
           ) : items.length === 0 ? (
