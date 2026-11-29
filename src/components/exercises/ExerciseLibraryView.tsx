@@ -43,6 +43,16 @@ function Tag({ tag }: { tag: ArtTag }) {
   );
 }
 
+/**
+ * The tag for a row. While the figure set is still downloading (art.pending),
+ * an exercise with no bundled art is not yet known to be text-only: the rendered
+ * stills may be about to cover it, so no tag is shown instead of a wrong one.
+ */
+function RowTag({ id, art }: { id: string; art: ExerciseArt }) {
+  if (!art.has(id) && art.pending) return null;
+  return <Tag tag={artTag({ id }, art.has)} />;
+}
+
 const meta = (e: LibraryExercise) =>
   [e.category, equipmentLabel(e.equipment), e.timed ? "Hold" : null].filter(Boolean).join(" · ");
 
@@ -97,14 +107,14 @@ function Detail({ e, audience, art }: { e: LibraryExercise; audience: LibraryAud
   return (
     <div className="flex flex-col gap-4 px-6 py-5" data-testid="library-detail">
       <div className="flex items-center gap-2">
-        <Tag tag={artTag(e, art.has)} />
+        <RowTag id={e.id} art={art} />
         <span className="font-mono text-[11px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
       </div>
       {art.has(e.id) ? (
         <div className="flex justify-center rounded-(--r-2) p-3" style={{ background: "var(--bg)", border: "1px solid var(--border)" }}>
           <ExerciseIllustration mediaId={e.id} name={e.name} size="detail" className="max-w-[320px]" />
         </div>
-      ) : (
+      ) : art.pending ? null : (
         <p className="rounded-(--r-2) px-3 py-3 text-[13px]" style={{ background: "var(--bg-2)", border: "1px solid var(--border)", color: "var(--fg-3)" }}>
           No illustration for this exercise yet. The written steps below are all there is for now.
         </p>
@@ -177,7 +187,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
   const subtitle =
     audience === "gym"
       ? `Read-only reference for your team. ${LIBRARY_NOTE}`
-      : `${state.status === "ready" ? `${exercises.length} exercises. ` : ""}${LIBRARY_NOTE}`;
+      : `${state.status === "ready" && state.library.available ? `${exercises.length} exercises. ` : ""}${LIBRARY_NOTE}`;
 
   return (
     <>
@@ -272,14 +282,14 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                       type="button"
                       onClick={() => setOpenId(e.id)}
                       aria-label={`Open ${e.name}`}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-bg-2 sm:gap-4"
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-bg-2 focus-visible:-outline-offset-2! sm:gap-4"
                     >
                       <Thumb id={e.id} size={56} art={art} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-[14px] font-medium" style={{ color: "var(--ink)" }}>{e.name}</span>
                         <span className="block font-mono text-[11px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
                       </span>
-                      <Tag tag={artTag(e, art.has)} />
+                      <RowTag id={e.id} art={art} />
                     </button>
                   </li>
                 ))}
@@ -298,7 +308,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
                       <Thumb id={e.id} size={96} art={art} />
                       <span className="text-[13.5px] font-medium" style={{ color: "var(--ink)" }}>{e.name}</span>
                       <span className="font-mono text-[10.5px]" style={{ color: "var(--fg-3)" }}>{meta(e)}</span>
-                      <span className="mt-auto"><Tag tag={artTag(e, art.has)} /></span>
+                      <span className="mt-auto"><RowTag id={e.id} art={art} /></span>
                     </button>
                   </li>
                 ))}
