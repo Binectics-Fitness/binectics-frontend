@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { EXPLORE_CARD_COPY, listingPriceParts } from "@/lib/marketplace/exploreCardCopy";
@@ -64,8 +65,9 @@ export function listingName(l: ExploreListing): string {
 
 /**
  * The card's picture: the first listing photo, never the logo (the API puts
- * the profile image first in `photos`). Search results carry no photos
- * today, so most cards show the role pattern with the avatar.
+ * the profile image first in `photos`). The list sends the first three
+ * photos per card; a provider with none shows the role pattern with the
+ * avatar.
  */
 export function cardPhoto(l: Pick<ExploreListing, "photos" | "profile_image">): string | undefined {
   return galleryPhotos(l.photos, l.profile_image)[0];
@@ -142,8 +144,14 @@ export function ExploreCard({ l, distance }: { l: ExploreListing; distance?: str
   const status = listingStatus(l);
   const notTaking = l.accepting_clients === false;
   const isVerified = !!l.verification_badge && l.verification_badge !== "none";
-  const photoUrl = cardPhoto(l);
-  const avatarUrl = cardAvatar(l);
+  // A picture that fails to load (deleted upload, blocked host) drops back to
+  // the role pattern rather than leaving a broken-image box.
+  const [failed, setFailed] = useState<string[]>([]);
+  const fail = (url: string) => setFailed((f) => (f.includes(url) ? f : [...f, url]));
+  const photoCandidate = cardPhoto(l);
+  const avatarCandidate = cardAvatar(l);
+  const photoUrl = photoCandidate && !failed.includes(photoCandidate) ? photoCandidate : undefined;
+  const avatarUrl = avatarCandidate && !failed.includes(avatarCandidate) ? avatarCandidate : undefined;
   const headline = providerSubtitle(name, l.headline);
   const hasRating = l.review_count > 0 && l.average_rating > 0;
 
@@ -155,7 +163,7 @@ export function ExploreCard({ l, distance }: { l: ExploreListing; distance?: str
         style={{ transition: "border-color 120ms" }}
       >
         <div className="relative aspect-4/3" style={{ background: photoUrl ? undefined : PH_BG[type], borderBottom: "1px solid var(--border)" }}>
-          {photoUrl && <Image src={photoUrl} alt={name} fill className="object-cover" sizes="(max-width: 640px) 100vw, 33vw" />}
+          {photoUrl && <Image src={photoUrl} alt={name} fill className="object-cover" sizes="(max-width: 640px) 100vw, 33vw" onError={() => fail(photoUrl)} />}
           <div className="absolute top-2.5 left-2.5 flex gap-1.5">
             <span className={`inline-flex items-center h-5.5 px-2 rounded-(--r-1) text-[12px] font-medium border ${tb.cls}`} style={{ color: tb.color }}>{tb.label}</span>
             {isVerified && (
@@ -167,7 +175,7 @@ export function ExploreCard({ l, distance }: { l: ExploreListing; distance?: str
           {!photoUrl && avatarUrl && (
             <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
               <span className="relative w-16 h-16 rounded-full overflow-hidden border border-border bg-bg">
-                <Image src={avatarUrl} alt="" fill className="object-cover" sizes="64px" />
+                <Image src={avatarUrl} alt="" fill className="object-cover" sizes="64px" onError={() => fail(avatarUrl)} />
               </span>
             </span>
           )}
