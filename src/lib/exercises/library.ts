@@ -217,9 +217,6 @@ export function libraryErrorMessage(res: { code?: string }): string | null {
   return (res.code && BY_CODE[res.code]) || null;
 }
 
-/** The runtime flag behind the web Library page (default off). */
-export const LIBRARY_PAGE_FLAG = "exercise_library_page";
-
 /** Shown with every Library listing: no claim of review or certification. */
 export const LIBRARY_NOTE = "General guidance, not medical advice.";
 

@@ -47,6 +47,9 @@ const EXPECTED: Record<string, string[]> = {
   assistant: ["Schedule", "Requests", "Team & roles", "Locations", "Staff"],
   front_desk: ["Schedule", "Team & roles", "Locations", "Staff", "Messages"],
 };
+/** The shell adds Library (open to every role) after "My listing" in the full list, then each role keeps its items. */
+const SHELL_ORDER = SIDEBAR.flatMap((s) => s.items.map((i) => i.name)).flatMap((n) => (n === "My listing" ? [n, "Library"] : [n]));
+const withLibrary = (names: string[]) => SHELL_ORDER.filter((n) => n === "Library" || names.includes(n));
 const OWNER_ONLY = ["Payouts", "Refunds", "Billing", "Forms"];
 
 const staffOrg = (role: string) => ({
@@ -78,7 +81,7 @@ describe("the gym nav for each role", () => {
   });
 
   it("has a rule for every sidebar item and no rule for an item that isn't there", () => {
-    // Library is added by the shell while the runtime flag exercise_library_page is on.
+    // Library is added by the shell.
     const items = [...names(SIDEBAR), "Library"].sort();
     expect(Object.keys(GYM_NAV_ACCESS).sort()).toEqual(items);
   });
@@ -185,7 +188,7 @@ function sidebarNames(): string[] {
   return sidebar()
     .getAllByRole("link")
     .map((a) => a.textContent ?? "")
-    .filter((t) => names(SIDEBAR).includes(t));
+    .filter((t) => [...names(SIDEBAR), "Library"].includes(t));
 }
 /** What the command bar would offer: the shell's registered nav. */
 function CommandBarProbe() {
@@ -224,15 +227,15 @@ describe("GymDashboardShell for a gym's staff", () => {
     mockOrg = staffOrg(role);
     mockUser = { id: "u1", role: "USER", first_name: "Tobi", last_name: "B" };
     renderShell();
-    expect(sidebarNames()).toEqual(EXPECTED[role]);
-    expect(commandBarNames()).toEqual(EXPECTED[role]);
+    expect(sidebarNames()).toEqual(withLibrary(EXPECTED[role]));
+    expect(commandBarNames()).toEqual(withLibrary(EXPECTED[role]));
     for (const item of OWNER_ONLY) expect(sidebar().queryByRole("link", { name: item })).not.toBeInTheDocument();
   });
 
   it("gives the owner every item, in the sidebar and ⌘K", () => {
     renderShell();
-    expect(sidebarNames()).toEqual(EXPECTED.owner);
-    expect(commandBarNames()).toEqual(EXPECTED.owner);
+    expect(sidebarNames()).toEqual(withLibrary(EXPECTED.owner));
+    expect(commandBarNames()).toEqual(withLibrary(EXPECTED.owner));
     expect(sidebar().queryByText(/owner manages billing/)).not.toBeInTheDocument();
   });
 

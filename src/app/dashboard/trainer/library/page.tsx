@@ -3,7 +3,7 @@
 import { TrainerDashboardShell } from "@/components/ds/TrainerDashboardShell";
 import ExerciseLibraryView from "@/components/exercises/ExerciseLibraryView";
 
-/** The exercise Library (reference), behind the runtime flag `exercise_library_page`. */
+/** The exercise Library (reference). */
 export default function TrainerLibraryPage() {
   return (
     <TrainerDashboardShell activeItem="Library" crumb="Library">

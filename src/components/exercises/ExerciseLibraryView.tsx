@@ -10,11 +10,9 @@ import { ExerciseThumb } from "@/components/programs/ExercisePicker";
 import { loadLibrary, type LibraryState } from "@/components/programs/exerciseLibraryCache";
 import { memberTextApproved } from "@/lib/exercises/memberText";
 import { AsyncSpinner, Drawer, EmptySlate, Eyebrow, FilterPill, PageHeader } from "@/components/ds";
-import { useFeatureFlags } from "@/hooks/useFeatureFlags";
 import {
   ALL,
   LIBRARY_NOTE,
-  LIBRARY_PAGE_FLAG,
   WITHHELD_NOTE,
   distinctMuscles,
   distinctValues,
@@ -130,13 +128,11 @@ function Detail({ e, audience, art }: { e: LibraryExercise; audience: LibraryAud
  * The Library page: every library exercise, searchable and filterable, each
  * tagged "Illustrated" or "Text only" (a text-only exercise is never hidden),
  * with a detail panel for the steps and cues. Reference only: adding an
- * exercise to a program happens in the builder's picker. Behind the runtime
- * flag `exercise_library_page`.
+ * exercise to a program happens in the builder's picker.
  *
  * Providers see all the written text, with a note where members do not.
  */
 export default function ExerciseLibraryView({ audience }: { audience: LibraryAudience }) {
-  const { isEnabled, isLoading: flagsLoading } = useFeatureFlags();
   const art = useExerciseArt();
   const [state, setState] = useState<LibraryState>({ status: "loading" });
   const [query, setQuery] = useState("");
@@ -145,11 +141,9 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
   const [muscle, setMuscle] = useState(ALL);
   const [view, setView] = useState<"list" | "grid">("list");
   const [openId, setOpenId] = useState<string | null>(null);
-  const on = isEnabled(LIBRARY_PAGE_FLAG);
 
   // The state starts as "loading", so the first load sets nothing synchronously.
   useEffect(() => {
-    if (!on) return;
     let live = true;
     void loadLibrary().then((s) => {
       if (live) setState(s);
@@ -157,7 +151,7 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
     return () => {
       live = false;
     };
-  }, [on]);
+  }, []);
   const retry = useCallback(() => {
     setState({ status: "loading" });
     void loadLibrary().then(setState);
@@ -184,16 +178,6 @@ export default function ExerciseLibraryView({ audience }: { audience: LibraryAud
     audience === "gym"
       ? `Read-only reference for your team. ${LIBRARY_NOTE}`
       : `${state.status === "ready" ? `${exercises.length} exercises. ` : ""}${LIBRARY_NOTE}`;
-
-  if (flagsLoading) return <AsyncSpinner label="Loading" />;
-  if (!on) {
-    return (
-      <>
-        <PageHeader title="Library" />
-        <EmptySlate message="The Library is not switched on for your account yet." hint="Exercises are still available when you build a workout." />
-      </>
-    );
-  }
 
   return (
     <>
