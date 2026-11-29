@@ -68,9 +68,9 @@ describe("My bookings", () => {
     const h1 = await screen.findByRole("heading", { level: 1 });
     expect(h1.textContent).toBe("Your bookings");
     expect(h1.querySelector("em")).toBeNull();
-    // The member shell's own nav, with Home and Activity, is back.
-    expect(screen.getAllByRole("link", { name: "Home" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Activity" }).length).toBeGreaterThan(0);
+    // The member shell's own nav (Today, Train, Progress, Messages, Me) is back.
+    expect(screen.getAllByRole("link", { name: "Today" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Progress" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "My bookings" })).toBeNull();
     expect((await screen.findAllByText("Strength · 60 min")).length).toBeGreaterThan(0);
   });
@@ -79,7 +79,7 @@ describe("My bookings", () => {
     role = "TRAINER";
     renderWithProviders(<MyBookingsPage />);
     expect((await screen.findAllByRole("link", { name: /Today/ })).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("link", { name: "Activity" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Progress" })).toBeNull();
   });
 
   it("mounts once in a provider shell", async () => {
