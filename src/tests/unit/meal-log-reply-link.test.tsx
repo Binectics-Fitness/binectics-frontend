@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+);
 import MealLogPage from "@/app/dashboard/member/meal-log/page";
 import { progressService, MealType, type ClientProfile, type MealFeedback } from "@/lib/api/progress";
 
@@ -51,20 +57,20 @@ describe("meal log opened from a reply notification", () => {
 
   it("opens the named meal, follows a new ?mealId while open, and stays closed once closed", async () => {
     mockSearch = new URLSearchParams("mealId=m1");
-    const view = render(<MealLogPage />);
+    const view = render(<MealLogPage />, { wrapper });
     expect(await screen.findByText("Add some greens.")).toBeInTheDocument();
     expect(screen.getByText("Reply from Nadia Hassan")).toBeInTheDocument();
 
     // Another reply notification tapped while the page is open.
     mockSearch = new URLSearchParams("mealId=m2");
-    view.rerender(<MealLogPage />);
+    view.rerender(<MealLogPage />, { wrapper });
     expect(await screen.findByText("Less oil.")).toBeInTheDocument();
 
     // Closing it keeps it closed for the same link.
     await act(async () => {
       await userEvent.keyboard("{Escape}");
     });
-    view.rerender(<MealLogPage />);
+    view.rerender(<MealLogPage />, { wrapper });
     expect(screen.queryByText("Less oil.")).not.toBeInTheDocument();
   });
 });

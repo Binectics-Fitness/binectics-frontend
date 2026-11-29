@@ -112,6 +112,8 @@ export interface WeightLog {
   recorded_at: string;
   logged_by: string | { _id: string; first_name: string; last_name: string };
   note?: string;
+  /** Where it came from; absent or "manual" means the member typed it. */
+  source?: string;
   created_at: string;
   updated_at: string;
 }

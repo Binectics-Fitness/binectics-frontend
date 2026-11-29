@@ -1,6 +1,8 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useOnline } from "@/hooks/useOnline";
 import { useSearchParams } from "next/navigation";
 import { MemberDashboardShell } from "@/components/ds/MemberDashboardShell";
 import { AsyncSpinner, DSStatCard, EmptySlate, Eyebrow, ListRow, PageHeader } from "@/components/ds";
@@ -16,6 +18,8 @@ import { useClientNow } from "@/lib/ui/useClientNow";
 import { mealsToday } from "../_lib/logStats";
 import { LOG_LIMIT, logDate } from "../_lib/logFormat";
 import { LogDetailDrawer } from "../_components/LogDetailDrawer";
+import { LogLoadError } from "../_components/LogLoadError";
+import { OFFLINE_SAVE, friendlyLoadError } from "../_lib/logLoad";
 import { mealReplyAuthorName } from "@/lib/progress/mealReplies";
 import { useRowEnter } from "@/lib/ui/listMotion";
 
@@ -85,6 +89,9 @@ function MealLog() {
   const [form, setForm] = useState<MealFormInput>(EMPTY_MEAL_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const online = useOnline();
+  const queryClient = useQueryClient();
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const setField = <K extends keyof MealFormInput>(
     key: K,
@@ -101,43 +108,62 @@ function MealLog() {
     setMeals(mealsRes.data ?? []);
   }, []);
 
-  useEffect(() => {
-    const load = async () => {
-      try {
-        // Prefer an existing profile (e.g. dietitian-created); otherwise
-        // get-or-create the SELF profile so a first-time member can log a meal
-        // without a provider having to add them as a client first.
-        const profileRes = await progressService.getMyOwnProfiles();
-        if (!profileRes.success) {
-          throw new Error(profileRes.message || "Couldn't load your meals. Please try again.");
-        }
-        let myProfile =
-          profileRes.data?.length
-            ? profileRes.data[0]
-            : null;
-        if (!myProfile) {
-          const created = await progressService.getOrCreateMyProfile();
-          if (created.success && created.data) myProfile = created.data;
-        }
-        if (!myProfile) {
-          setError("Could not set up your progress profile. Please try again.");
-          setLoading(false);
-          return;
-        }
-        setProfile(myProfile);
+  /** Own profile: the existing one, else get-or-create the SELF profile. */
+  const ensureProfile = useCallback(async (): Promise<ClientProfile | null> => {
+    const profileRes = await progressService.getMyOwnProfiles();
+    if (!profileRes.success) throw new Error(profileRes.message || "Couldn't load your meals. Please try again.");
+    let mine = profileRes.data?.length ? profileRes.data[0] : null;
+    if (!mine) {
+      const created = await progressService.getOrCreateMyProfile();
+      if (created.success && created.data) mine = created.data;
+    }
+    if (mine) setProfile(mine);
+    return mine;
+  }, []);
 
-        await refetchMeals(myProfile._id);
-        setError(null);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load meal log");
-        setMeals(null);
-      } finally {
-        setLoading(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const myProfile = await ensureProfile();
+      if (!myProfile) {
+        setError("Could not set up your progress profile. Please try again.");
+        return;
       }
-    };
+      await refetchMeals(myProfile._id);
+      setError(null);
+    } catch (err) {
+      setError(friendlyLoadError(err instanceof Error ? err.message : null, "Couldn't load your meals. Please try again."));
+      setMeals(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [ensureProfile, refetchMeals]);
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- initial read
     void load();
-  }, [refetchMeals]);
+  }, [load]);
+
+  // A failed read must not outlive the outage: read again once when back online.
+  const wasOnline = useRef(online);
+  useEffect(() => {
+    if (online && !wasOnline.current && error) void load();
+    wasOnline.current = online;
+  }, [online, error, load]);
+
+  const onDelete = async (meal: MealFeedback) => {
+    setDeleteError(null);
+    const res = await progressService.deleteMealFeedback(meal._id);
+    // 404: already gone (another device); the list should agree.
+    if (res.success || res.status === 404) {
+      setMeals((prev) => (prev ? prev.filter((m) => m._id !== meal._id) : prev));
+      closeDetail();
+      void queryClient.invalidateQueries({ queryKey: ["own-records", "history"] });
+      toast.success("Deleted.");
+    } else {
+      setDeleteError(friendlyLoadError(res.message, "Could not delete this meal. Try again."));
+    }
+  };
 
   const openForm = () => {
     setForm({ ...EMPTY_MEAL_FORM, mealDate: todayDateInput() });
@@ -151,19 +177,30 @@ function MealLog() {
   };
 
   const onSubmit = async () => {
-    if (!profile || saving) return;
+    if (saving) return;
 
     const validated = validateMealForm(form);
     if (!validated.ok) {
       setFormError(validated.error);
       return;
     }
+    // Offline: say so and keep what was typed; nothing is sent.
+    if (!online) {
+      setFormError(OFFLINE_SAVE);
+      return;
+    }
 
     setSaving(true);
     setFormError(null);
     try {
+      // The list may have failed to load, so the profile may not be known yet.
+      const myProfile = profile ?? (await ensureProfile());
+      if (!myProfile) {
+        setFormError("Could not reach Binectics. What you typed is still here. Try again.");
+        return;
+      }
       const res = await progressService.createMealFeedback(
-        profile._id,
+        myProfile._id,
         validated.value,
       );
       if (res.success) {
@@ -171,16 +208,14 @@ function MealLog() {
         setForm(EMPTY_MEAL_FORM);
         toast.success("Meal logged.");
         // Saved either way; a failed re-read is reported, not blamed on the save.
-        await refetchMeals(profile._id).catch((err: unknown) =>
+        await refetchMeals(myProfile._id).catch((err: unknown) =>
           setError(err instanceof Error ? err.message : "Couldn't refresh your meals."),
         );
       } else {
-        setFormError(res.message || "Could not save the meal. Please try again.");
+        setFormError(friendlyLoadError(res.message, "Could not save the meal. Please try again."));
       }
     } catch (err) {
-      setFormError(
-        err instanceof Error ? err.message : "Could not save the meal. Please try again.",
-      );
+      setFormError(friendlyLoadError(err instanceof Error ? err.message : null, "Could not save the meal. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -213,7 +248,7 @@ function MealLog() {
           <button
             type="button"
             onClick={formOpen ? closeForm : openForm}
-            disabled={!profile || loading}
+            disabled={loading}
             style={{
               background: "var(--ink)",
               color: "var(--bg)",
@@ -222,8 +257,8 @@ function MealLog() {
               border: 0,
               fontSize: 13,
               fontWeight: 500,
-              cursor: !profile || loading ? "not-allowed" : "pointer",
-              opacity: !profile || loading ? 0.5 : 1,
+              cursor: loading ? "not-allowed" : "pointer",
+              opacity: loading ? 0.5 : 1,
               whiteSpace: "nowrap",
             }}
           >
@@ -391,19 +426,7 @@ function MealLog() {
       )}
 
       {error && (
-        <div
-          style={{
-            background: "var(--danger-soft)",
-            border: "1px solid oklch(0.92 0.05 25)",
-            borderRadius: 10,
-            padding: 14,
-            color: "var(--danger-ink)",
-            fontSize: 13,
-            marginBottom: 14,
-          }}
-        >
-          {error}
-        </div>
+        <LogLoadError title="We could not load your meals" message={error} onRetry={() => void load()} busy={loading} />
       )}
 
       {/* Stat pair for today. No calorie target: none is set anywhere, so
@@ -473,8 +496,15 @@ function MealLog() {
 
       <LogDetailDrawer
         open={opened !== null}
-        onClose={closeDetail}
+        onClose={() => {
+          closeDetail();
+          setDeleteError(null);
+        }}
         title={opened ? mealTypeLabel(opened.meal_type) : "Meal"}
+        onDelete={opened ? () => onDelete(opened) : undefined}
+        deleteTitle="Delete this meal?"
+        deleteBody="It is removed from your meal log and your history. This cannot be undone."
+        deleteError={deleteError}
         fields={
           opened
             ? [
