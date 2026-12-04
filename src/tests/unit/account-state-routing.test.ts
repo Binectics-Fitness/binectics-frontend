@@ -128,6 +128,17 @@ describe("safeRedirectPath / isAccountStateRoute", () => {
     expect(safeRedirectPath(null)).toBeNull();
   });
 
+  it("rejects values URL parsers resolve to another origin", () => {
+    // A backslash reads as a slash, and tab / newline are stripped, so each
+    // of these became https://evil.com in the browser.
+    expect(safeRedirectPath("/\\/evil.com")).toBeNull();
+    expect(safeRedirectPath("/\t/evil.com")).toBeNull();
+    expect(safeRedirectPath("/\n/evil.com")).toBeNull();
+    expect(safeRedirectPath("/\r/evil.com")).toBeNull();
+    expect(safeRedirectPath("javascript:alert(1)")).toBeNull();
+    expect(safeRedirectPath("/check-in/abc?t=x#top")).toBe("/check-in/abc?t=x#top");
+  });
+
   it("knows the account-state pages", () => {
     expect(isAccountStateRoute("/session-expired")).toBe(true);
     expect(isAccountStateRoute("/account-locked")).toBe(true);
