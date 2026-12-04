@@ -135,4 +135,79 @@ describe("Update clients dialog for meal plans", () => {
     renderDialog();
     expect(await screen.findByRole("alert")).toHaveTextContent("boom");
   });
+
+  it("sends the previewed plan version with the apply", async () => {
+    vi.spyOn(progressService, "previewMealPlanUpdate").mockResolvedValue(ok(preview()) as never);
+    const update = vi.spyOn(progressService, "updateMealPlanClients").mockResolvedValue(ok({ results: [{ plan_id: "p1", client_name: "Asha Bello", status: "nothing_to_change" }] }) as never);
+    const { user } = renderDialog();
+    await user.click(await screen.findByRole("button", { name: C.apply(2) }));
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update.mock.calls[0][1].expected_template_version).toBe(3);
+  });
+
+  it("when the plan changed after the preview: says so plainly, applies nothing, re-checks and keeps the ticks", async () => {
+    const previewFn = vi
+      .spyOn(progressService, "previewMealPlanUpdate")
+      .mockResolvedValueOnce(ok(preview()) as never)
+      .mockResolvedValueOnce(ok(preview({ template: { id: "t1", title: "Cut", version: 4 } })) as never);
+    const update = vi
+      .spyOn(progressService, "updateMealPlanClients")
+      .mockResolvedValueOnce({ success: false, code: "MEAL_PLAN_TEMPLATE_CHANGED", status: 409, message: "x" } as never)
+      .mockResolvedValueOnce(ok({ results: [{ plan_id: "p1", client_name: "Asha Bello", status: "nothing_to_change" }] }) as never);
+    const { user } = renderDialog();
+    await user.click(await screen.findByRole("button", { name: /Tobi/ })); // untick Tobi
+    await user.click(screen.getByRole("button", { name: C.applyOne("Asha") }));
+    expect(await screen.findByText(C.templateChanged)).toBeInTheDocument();
+    expect(screen.queryByText(C.resultTitle(0, 1))).toBeNull();
+    await waitFor(() => expect(previewFn).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: /Tobi/ })).toHaveAttribute("aria-pressed", "false");
+    await user.click(screen.getByRole("button", { name: C.applyOne("Asha") }));
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update.mock.calls[1][1].expected_template_version).toBe(4);
+  });
+
+  it("names each client's own start day when the days differ, one line when they agree", async () => {
+    vi.spyOn(progressService, "previewMealPlanUpdate").mockResolvedValue(ok(preview({
+      clients: [client({}), client({ plan_id: "p2", client_name: "Tobi Adebayo", effective_from: "2026-12-02" })],
+    })) as never);
+    renderDialog();
+    expect(await screen.findByText(C.futureOnlyEach)).toBeInTheDocument();
+    expect(screen.getByText(C.startsOn("Tue 1 Dec"))).toBeInTheDocument();
+    expect(screen.getByText(C.startsOn("Wed 2 Dec"))).toBeInTheDocument();
+  });
+
+  it("offers Undo in the result, reports a partial undo with the real count and who failed", async () => {
+    vi.spyOn(progressService, "previewMealPlanUpdate").mockResolvedValue(ok(preview()) as never);
+    vi.spyOn(progressService, "updateMealPlanClients").mockResolvedValue(ok({ results: [
+      { plan_id: "p1", client_name: "Asha Bello", status: "updated", update_id: "u1", things_changed: 2 },
+      { plan_id: "p2", client_name: "Tobi Adebayo", status: "updated", update_id: "u2", things_changed: 2 },
+    ] }) as never);
+    const revert = vi.spyOn(progressService, "revertMealPlanUpdates")
+      .mockResolvedValueOnce(ok([
+        { plan_id: "p1", client_name: "Asha Bello", status: "updated" },
+        { plan_id: "p2", client_name: null, status: "failed" },
+      ]) as never)
+      .mockResolvedValueOnce(ok([{ plan_id: "p2", client_name: "Tobi Adebayo", status: "updated" }]) as never);
+    const { user, onApplied } = renderDialog();
+    await user.click(await screen.findByRole("button", { name: C.apply(2) }));
+    expect(await screen.findByText(C.undoWindow)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: C.undoUpdates(2) }));
+    expect(await screen.findByText(C.revertPartial(1, 2, "Tobi"))).toBeInTheDocument();
+    expect(screen.getByText(C.resultReverted)).toBeInTheDocument();
+    // Only the one that failed is offered again.
+    await user.click(screen.getByRole("button", { name: C.undoUpdates(1) }));
+    await waitFor(() => expect(revert).toHaveBeenLastCalledWith([{ plan_id: "p2", update_id: "u2" }]));
+    expect(await screen.findByText(C.toastReverted(1))).toBeInTheDocument();
+    expect(onApplied).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
+  });
+
+  it("moves focus to the result heading when the result shows", async () => {
+    vi.spyOn(progressService, "previewMealPlanUpdate").mockResolvedValue(ok(preview()) as never);
+    vi.spyOn(progressService, "updateMealPlanClients").mockResolvedValue(ok({ results: [{ plan_id: "p1", client_name: "Asha Bello", status: "nothing_to_change" }] }) as never);
+    const { user } = renderDialog();
+    await user.click(await screen.findByRole("button", { name: C.apply(2) }));
+    const h = await screen.findByRole("heading", { name: C.resultTitle(0, 1) });
+    await waitFor(() => expect(h).toHaveFocus());
+  });
 });

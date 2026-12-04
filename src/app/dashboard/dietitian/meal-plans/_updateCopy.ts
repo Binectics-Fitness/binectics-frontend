@@ -16,6 +16,9 @@ export const MEAL_UPDATE_COPY = {
   savedNote: "Saved. Clients keep their current plan until you update them.",
   whoChanges: "Clients and what changes",
   futureOnly: (day: string) => `Changes start ${day}. The day your client is on now stays as it is.`,
+  futureOnlyEach: "Changes start on each client's own tomorrow. The day a client is on now stays as it is.",
+  startsOn: (day: string) => `Starts ${day}`,
+  templateChanged: "This plan changed after you checked it. Nothing was updated. We refreshed the list: check what changes, then update.",
   untouched: "Meals your client already logged, and their feedback, are not touched.",
   notified: "Clients get a notification.",
   skippedNote: "Plans a client bought are never changed.",
@@ -53,6 +56,11 @@ export const MEAL_UPDATE_COPY = {
   done: "Done",
   toastUpdated: (n: number) => `${plural(n, "client")} updated.`,
   undo: "Undo",
+  undoUpdates: (n: number) => (n === 1 ? "Undo update" : `Undo ${n} updates`),
+  undoWindow: "You can undo for 24 hours.",
+  resultReverted: "Taken back. They have their old plan again.",
+  revertPartial: (done: number, total: number, failed: string) =>
+    `Took back ${done} of ${total}. Couldn't take back ${failed}. It may be past 24 hours, or the plan was edited since.`,
   toastReverted: (n: number) => (n === 1 ? "Update taken back." : `${n} updates taken back.`),
   toastRevertFailed: "We couldn't take that back. It may be past 24 hours, or the plan was edited since.",
 } as const;

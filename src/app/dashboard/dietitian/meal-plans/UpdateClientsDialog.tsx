@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  MEAL_PLAN_TEMPLATE_CHANGED,
   progressService,
   type MealPlanUpdateClientPreview,
   type MealPlanUpdateClientResult,
@@ -30,7 +31,10 @@ const SHOWN_ITEMS = 8;
  * Update clients for a library meal plan (roadmap R2, decision G3): preview
  * what changes for each client who holds a copy, pick who to update, apply
  * (from tomorrow; the client's current day and everything they logged stay
- * as they are), then a per-client result and an Undo for 24 hours. One
+ * as they are), then a per-client result and an Undo for 24 hours (a button
+ * in the result, and in the toast). Apply carries the plan version the preview
+ * showed; if the plan changed since, nothing is sent and the list is checked
+ * again. One
  * idempotency key per opening, so Try again resumes instead of repeating.
  */
 export function MealPlanUpdateClientsDialog({
@@ -48,7 +52,8 @@ export function MealPlanUpdateClientsDialog({
   const [key] = useState(() =>
     typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `k-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
-  // "Tomorrow" is computed in this zone (clients have no stored zone yet).
+  // Each client's "tomorrow" uses their own zone when we have it; this zone
+  // (the provider's) covers a client with none stored.
   const [timezone] = useState(() => {
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
@@ -65,24 +70,52 @@ export function MealPlanUpdateClientsDialog({
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<MealPlanUpdateClientResult[] | null>(null);
 
+  const live = useRef(true);
   useEffect(() => {
-    let live = true;
-    void (async () => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  /** Check the clients. `keep` = ticks to carry over (a re-check after the plan changed). */
+  const load = useCallback(
+    async (keep?: Set<string>) => {
       const res = await progressService.previewMealPlanUpdate(planId, timezone);
-      if (!live) return;
+      if (!live.current) return;
       if (res.success && res.data) {
-        setPreview(res.data);
-        setPicked(new Set(res.data.clients.filter((c) => c.selectable && c.default_checked).map((c) => c.plan_id)));
+        const data = res.data;
+        setPreview(data);
+        setLoadError(null);
+        setPicked(
+          keep
+            ? new Set(data.clients.filter((c) => c.selectable && keep.has(c.plan_id)).map((c) => c.plan_id))
+            : new Set(data.clients.filter((c) => c.selectable && c.default_checked).map((c) => c.plan_id)),
+        );
       } else {
         const billing = parseBillingError(res);
         if (billing) setGate(billing);
         else setLoadError(res.message ?? C.loadFailed);
       }
+    },
+    [planId, timezone],
+  );
+  useEffect(() => {
+    void (async () => {
+      await load();
     })();
-    return () => {
-      live = false;
-    };
-  }, [planId, timezone]);
+  }, [load]);
+
+  // Undo state: plans already taken back, a status line, and focus for the result view.
+  const [reverted, setReverted] = useState<Set<string>>(new Set());
+  const revertedRef = useRef<Set<string>>(new Set());
+  const [revertNote, setRevertNote] = useState<string | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const hasResults = results !== null;
+  useEffect(() => {
+    if (hasResults) resultHeading.current?.focus();
+  }, [hasResults]);
 
   const clients = preview?.clients ?? [];
   const chosen = clients.filter((c) => picked.has(c.plan_id));
@@ -114,9 +147,16 @@ export function MealPlanUpdateClientsDialog({
       overwrite_edited_plan_ids: overwrite.length ? overwrite : undefined,
       idempotency_key: key,
       timezone,
+      expected_template_version: preview?.template.version,
     });
     setBusy(false);
     if (!(res.success && res.data)) {
+      if (res.code === MEAL_PLAN_TEMPLATE_CHANGED) {
+        // The plan moved on after the preview: nothing was applied. Check again.
+        setError(C.templateChanged);
+        await load(new Set(ids));
+        return;
+      }
       const billing = parseBillingError(res);
       if (billing) setGate(billing);
       else setError(res.message ?? C.failed);
@@ -135,17 +175,40 @@ export function MealPlanUpdateClientsDialog({
       const undoable = changed.filter((r) => r.update_id).map((r) => ({ plan_id: r.plan_id, update_id: r.update_id! }));
       toast(C.toastUpdated(changed.length), "success", {
         label: C.undo,
-        onClick: () => {
-          void progressService.revertMealPlanUpdates(undoable).then((out) => {
-            if (out.success && out.data && out.data.every((r) => r.status !== "failed")) {
-              toast.success(C.toastReverted(undoable.length));
-            } else {
-              toast.error(C.toastRevertFailed);
-            }
-            onApplied?.();
-          });
-        },
+        onClick: () => void undo(undoable, true),
       });
+    }
+  };
+
+  /** Take updates back. Says how many really went back and who didn't. */
+  const undo = async (list: Array<{ plan_id: string; update_id: string }>, fromToast = false) => {
+    const todo = list.filter((u) => !revertedRef.current.has(u.plan_id));
+    if (todo.length === 0) return;
+    setUndoing(true);
+    const out = await progressService.revertMealPlanUpdates(todo);
+    setUndoing(false);
+    const rows = out.success && out.data ? out.data : null;
+    let note: string;
+    if (!rows) {
+      note = C.toastRevertFailed;
+    } else {
+      const okIds = new Set(rows.filter((r) => r.status !== "failed").map((r) => r.plan_id));
+      for (const id of okIds) revertedRef.current.add(id);
+      setReverted(new Set(revertedRef.current));
+      const failedIds = todo.map((u) => u.plan_id).filter((id) => !okIds.has(id));
+      const nameOf = (id: string) => firstName(clients.find((c) => c.plan_id === id)?.client_name ?? rows.find((r) => r.plan_id === id)?.client_name ?? null);
+      note =
+        failedIds.length === 0
+          ? C.toastReverted(okIds.size)
+          : okIds.size === 0
+            ? C.toastRevertFailed
+            : C.revertPartial(okIds.size, todo.length, failedIds.map(nameOf).join(", "));
+      if (okIds.size > 0) onApplied?.();
+    }
+    setRevertNote(note);
+    if (fromToast) {
+      if (note === C.toastReverted(todo.length)) toast.success(note);
+      else toast.error(note);
     }
   };
 
@@ -153,7 +216,11 @@ export function MealPlanUpdateClientsDialog({
   if (results) {
     const done = results.filter((r) => r.status === "updated" || r.status === "replayed").length;
     const failed = results.filter((r) => r.status === "failed");
+    const undoable = results
+      .filter((r) => r.status === "updated" && r.update_id && !reverted.has(r.plan_id))
+      .map((r) => ({ plan_id: r.plan_id, update_id: r.update_id! }));
     const line = (r: MealPlanUpdateClientResult) => {
+      if (reverted.has(r.plan_id)) return C.resultReverted;
       switch (r.status) {
         case "failed":
           return C.resultFailed(firstName(r.client_name));
@@ -169,7 +236,7 @@ export function MealPlanUpdateClientsDialog({
     };
     return (
       <BuilderDialog label={C.resultTitle(done, results.length)} onDismiss={onClose}>
-        <h3 className="text-[20px] font-medium" style={{ color: "var(--ink)" }}>{C.resultTitle(done, results.length)}</h3>
+        <h3 ref={resultHeading} tabIndex={-1} className="text-[20px] font-medium outline-none" style={{ color: "var(--ink)" }}>{C.resultTitle(done, results.length)}</h3>
         <div className="flex flex-col gap-1.5">
           {results.map((r) => {
             const bad = r.status === "failed";
@@ -185,8 +252,17 @@ export function MealPlanUpdateClientsDialog({
             );
           })}
         </div>
+        <div role="status" aria-live="polite" className="flex flex-col gap-1">
+          {revertNote && <span className="text-[13px]" style={{ color: "var(--ink)" }}>{revertNote}</span>}
+          {undoable.length > 0 && !revertNote && <span className="text-[13px]" style={metaStyle}>{C.undoWindow}</span>}
+        </div>
         {error && <span role="alert" className={errText} style={errStyle}>{error}</span>}
         <div className="flex gap-2 justify-end">
+          {undoable.length > 0 && (
+            <Btn variant="ghost" disabled={undoing || busy} onClick={() => void undo(undoable)}>
+              {undoing ? C.applying : C.undoUpdates(undoable.length)}
+            </Btn>
+          )}
           {failed.length > 0 && (
             <Btn variant="ghost" disabled={busy} onClick={() => void send(failed.map((f) => f.plan_id))}>
               {busy ? C.applying : C.tryAgain}
@@ -199,7 +275,10 @@ export function MealPlanUpdateClientsDialog({
   }
 
   const nobody = preview !== null && clients.length === 0;
-  const from = chosen[0]?.effective_from ?? preview?.effective_from ?? clients[0]?.effective_from;
+  // Each client's start day is their own tomorrow; one line when they agree.
+  const dates = new Set((chosen.length ? chosen : clients).map((c) => c.effective_from));
+  const startsDiffer = new Set(clients.map((c) => c.effective_from)).size > 1;
+  const from = dates.size === 1 ? [...dates][0] : null;
 
   return (
     <BuilderDialog label={C.title(planTitle)} onDismiss={onClose} width={520}>
@@ -222,10 +301,9 @@ export function MealPlanUpdateClientsDialog({
                   <div
                     key={c.plan_id}
                     style={{
-                      background: "var(--bg)",
+                      background: c.selectable ? "var(--bg)" : "var(--bg-2)",
                       borderRadius: 10,
                       border: `1px solid ${on ? "var(--ink)" : "var(--border)"}`,
-                      opacity: c.selectable ? 1 : 0.6,
                     }}
                   >
                     <button
@@ -237,10 +315,13 @@ export function MealPlanUpdateClientsDialog({
                       style={{ minHeight: 56, padding: "10px 14px", cursor: c.selectable ? "pointer" : "default", background: "transparent", border: "none" }}
                     >
                       <span className="flex flex-col">
-                        <span className="text-[15px]" style={{ color: "var(--ink)" }}>{c.client_name ?? "Client"}</span>
-                        <span className="text-[13px]" style={metaStyle}>
+                        <span className="text-[15px]" style={{ color: c.selectable ? "var(--ink)" : "var(--fg-2)" }}>{c.client_name ?? "Client"}</span>
+                        <span className="text-[13px]" style={c.selectable ? metaStyle : { color: "var(--fg-2)" }}>
                           {c.selectable ? C.mealsLine(c.meals) : (c.disabled_reason ?? C.bought)}
                         </span>
+                        {startsDiffer && c.selectable && (
+                          <span className="text-[13px]" style={metaStyle}>{C.startsOn(dayLabel(c.effective_from))}</span>
+                        )}
                         {c.hand_edited && c.selectable && (
                           <span className="text-[12.5px]" style={{ color: "var(--fg-2)" }}>
                             <strong className="font-medium">{C.handEdited}.</strong> {C.handEditedBody}
@@ -278,7 +359,7 @@ export function MealPlanUpdateClientsDialog({
           </div>
 
           <ul className="flex flex-col gap-1 text-[13px]" style={{ color: "var(--fg-2)" }}>
-            {from && <li>{C.futureOnly(dayLabel(from))}</li>}
+            <li>{from ? C.futureOnly(dayLabel(from)) : C.futureOnlyEach}</li>
             <li>{C.untouched}</li>
             <li>{C.skippedNote}</li>
             <li>{C.notified}</li>

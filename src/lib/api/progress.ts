@@ -628,7 +628,7 @@ export interface MealPlanUpdateClientPreview {
   meals: { added: number; changed: number; removed: number; total: number };
   items: MealPlanDiffItem[];
   total_items: number;
-  /** First day (YYYY-MM-DD) the client sees the new menu. */
+  /** First day (YYYY-MM-DD) this client sees the new menu: their own tomorrow. */
   effective_from: string;
   selectable: boolean;
   disabled_reason: string | null;
@@ -637,6 +637,9 @@ export interface MealPlanUpdateClientPreview {
   paid: boolean;
   default_checked: boolean;
 }
+
+/** The API's code when the library plan changed between preview and apply. */
+export const MEAL_PLAN_TEMPLATE_CHANGED = "MEAL_PLAN_TEMPLATE_CHANGED";
 
 export interface MealPlanUpdatePreview {
   template: { id: string; title: string; version: number };
@@ -696,6 +699,12 @@ export const progressService = {
       overwrite_edited_plan_ids?: string[];
       idempotency_key: string;
       timezone?: string;
+      /**
+       * The `template.version` the preview showed. The API refuses (409
+       * MEAL_PLAN_TEMPLATE_CHANGED) when the plan has moved on since. Optional:
+       * an API without the field ignores it.
+       */
+      expected_template_version?: number;
     },
   ): Promise<ApiResponse<{ results: MealPlanUpdateClientResult[] }>> {
     return await apiClient.post<{ results: MealPlanUpdateClientResult[] }>(
