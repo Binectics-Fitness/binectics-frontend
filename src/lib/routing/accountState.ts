@@ -22,13 +22,24 @@ export function isAccountStateRoute(pathname: string): boolean {
   );
 }
 
-/** Same rule the login redirect uses: same-origin relative paths only, so
- *  a crafted link can't turn these pages into an open redirect. */
+/** The one rule for following a `?redirect=` / `?to=` value: same-origin
+ *  paths only, so a crafted link can't turn login or these pages into an open
+ *  redirect. A bare "starts with / and not //" check is not enough: URL
+ *  parsers read a backslash as a slash and drop tab / newline characters, so
+ *  `/\evil.com` and `/<TAB>/evil.com` resolve to https://evil.com, and
+ *  Next's router then falls back to a full-page navigation to it. */
+const REDIRECT_PROBE_ORIGIN = "https://redirect-check.invalid";
+
 export function safeRedirectPath(raw: string | null | undefined): string | null {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return null;
+  if (/[\\\u0000-\u001f\u007f]/.test(raw)) return null;
+  try {
+    const url = new URL(raw, REDIRECT_PROBE_ORIGIN);
+    if (url.origin !== REDIRECT_PROBE_ORIGIN) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
     return null;
   }
-  return raw;
 }
 
 // The API's reason column is capped at 500 characters; anything longer did

@@ -210,3 +210,34 @@ describe("AuthContext register", () => {
     });
   });
 });
+
+describe("AuthContext successful sign-in follows ?redirect= only to this site", () => {
+  const user = { _id: "u1", email: "a@b.co", role: "USER", is_onboarding_complete: true };
+  beforeEach(() => {
+    push.mockClear();
+    authService.login.mockResolvedValue({ success: true, data: { user } });
+  });
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  async function signInWith(redirect: string) {
+    window.history.replaceState(null, "", `/login?redirect=${encodeURIComponent(redirect)}`);
+    mount();
+    await act(async () => {
+      await auth.login({ email: "a@b.co", password: "pw" });
+    });
+  }
+
+  it("follows a same-origin path", async () => {
+    await signInWith("/checkout?listing=1&plan=2");
+    expect(push).toHaveBeenCalledWith("/checkout?listing=1&plan=2");
+  });
+
+  it.each(["/\\evil.example", "/\t/evil.example", "//evil.example", "https://evil.example"])(
+    "never navigates to %j (open redirect)",
+    async (attack) => {
+      await signInWith(attack);
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith("/dashboard/member");
+    },
+  );
+});

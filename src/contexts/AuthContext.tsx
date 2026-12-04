@@ -289,13 +289,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           const params = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
           const rawRedirect = params?.get("redirect");
-          // Only honour same-origin relative paths — reject absolute URLs and
-          // protocol-relative `//host` paths so `?redirect=https://evil.com`
-          // can't turn login into an open redirect.
-          const redirect =
-            rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")
-              ? rawRedirect
-              : null;
+          // Same-origin paths only (see safeRedirectPath): a bare
+          // startsWith("/") check let `?redirect=/\evil.com` through.
+          const redirect = safeRedirectPath(rawRedirect);
           // First login picks up in onboarding. Gate on an explicit false so
           // accounts from a backend that omits the flag still reach their
           // dashboard instead of looping through onboarding forever.
