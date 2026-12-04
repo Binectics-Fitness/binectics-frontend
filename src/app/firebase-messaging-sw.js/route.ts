@@ -12,12 +12,35 @@ export function GET() {
     });
   }
 
+  // Re-serialise instead of pasting the env string into JavaScript: only
+  // valid JSON can reach the worker, and `</script>`-style or code payloads
+  // in a mis-set variable are inert string data.
+  let config: string;
+  try {
+    config = JSON.stringify(JSON.parse(raw));
+  } catch {
+    return new Response("// push not configured: invalid config", {
+      headers: { "Content-Type": "application/javascript" },
+    });
+  }
+
   const body = `
 importScripts("https://www.gstatic.com/firebasejs/12.16.0/firebase-app-compat.js");
 importScripts("https://www.gstatic.com/firebasejs/12.16.0/firebase-messaging-compat.js");
 
-firebase.initializeApp(${raw});
+firebase.initializeApp(${config});
 const messaging = firebase.messaging();
+
+// A notification may only open a page on this site: a link that resolves to
+// another origin (or a non-http scheme) falls back to the home page.
+function safeLink(raw) {
+  try {
+    const url = new URL(raw || "/", self.location.origin);
+    return url.origin === self.location.origin ? url.href : "/";
+  } catch (e) {
+    return "/";
+  }
+}
 
 messaging.onBackgroundMessage((payload) => {
   // When the payload carries a \`notification\` block the Firebase SDK has
@@ -26,7 +49,7 @@ messaging.onBackgroundMessage((payload) => {
   if (payload.notification) return;
   const title = (payload.data && payload.data.title) || "Binectics";
   const body = (payload.data && payload.data.body) || "";
-  const link = (payload.data && payload.data.link) || "/";
+  const link = safeLink(payload.data && payload.data.link);
   self.registration.showNotification(title, {
     body,
     icon: "/favicon.ico",
@@ -36,7 +59,7 @@ messaging.onBackgroundMessage((payload) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const link = (event.notification.data && event.notification.data.link) || "/";
+  const link = safeLink(event.notification.data && event.notification.data.link);
   event.waitUntil(
     clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
       for (const win of wins) {

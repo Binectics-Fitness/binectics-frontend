@@ -24,6 +24,22 @@ interface PlanCardProps {
   plan: PlanCardPlan;
 }
 
+/** Feature lines carry `**bold**` markup and are rendered as HTML, so the
+ *  text itself is escaped first: a line built from API data must never be
+ *  able to add a tag or attribute. */
+export function featureLineHtml(line: string): string {
+  const escaped = line
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+  return escaped.replace(
+    /\*\*(.*?)\*\*/g,
+    '<strong style="color:var(--ink);font-weight:500">$1</strong>',
+  );
+}
+
 export function PlanCard({ plan: p }: PlanCardProps) {
   return (
     <div
@@ -122,10 +138,7 @@ export function PlanCard({ plan: p }: PlanCardProps) {
             />
             <span
               dangerouslySetInnerHTML={{
-                __html: f.replace(
-                  /\*\*(.*?)\*\*/g,
-                  '<strong style="color:var(--ink);font-weight:500">$1</strong>'
-                ),
+                __html: featureLineHtml(f),
               }}
             />
           </li>
