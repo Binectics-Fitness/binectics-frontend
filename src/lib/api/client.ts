@@ -78,6 +78,8 @@ interface RawResponseBody {
   match?: unknown;
   /** How many people hold a role that can't be deleted (ADMIN_ROLE_IN_USE). */
   holder_count?: unknown;
+  /** Required legal values still missing (400 on publishing the legal profile). */
+  missing?: unknown;
 }
 
 /**
@@ -111,6 +113,8 @@ const TOP_LEVEL_DETAIL_FIELDS = [
   "match",
   // 409 ADMIN_ROLE_IN_USE: how many people hold the role.
   "holder_count",
+  // 400 on publishing the legal profile: the values still missing.
+  "missing",
 ] as const;
 
 function detailsOf(

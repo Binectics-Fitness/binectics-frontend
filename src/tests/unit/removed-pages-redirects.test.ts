@@ -37,6 +37,7 @@ describe("redirects for removed pages", () => {
     ["/dashboard/member/help", "/help"],
     ["/dashboard/member/health-metrics", "/dashboard/member/weight-log"],
     ["/unsubscribe/some-token", "/dashboard/settings/notifications"],
+    ["/legal", "/privacy"],
   ])("%s goes to %s", async (path, target) => {
     expect(await redirectFor(path)).toBe(target);
   });
@@ -50,6 +51,7 @@ describe("redirects for removed pages", () => {
     "/dashboard/bookings",
     "/help",
     "/marketplace",
+    "/privacy",
   ])("leaves %s to its own page", async (path) => {
     expect(await redirectFor(path)).toBeNull();
   });
